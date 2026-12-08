@@ -1,0 +1,171 @@
+/* ------------------------------------------------------------------
+   ROCK RAJESH ACADEMY – SITE DATA
+   Everything on the website that is "content" lives in this file.
+   Most items below are SAMPLE / DUMMY data. When the academy sends
+   real photos, videos, achievements and certificates, replace them here.
+
+   - Set SHOW_SAMPLE_TAGS to false to hide the little "Sample" labels.
+   - To use a real photo, put the file in /public/images/ and set
+     image: "/images/your-file.jpg" on the item.
+------------------------------------------------------------------- */
+
+export const SHOW_SAMPLE_TAGS = true;
+
+export const site = {
+  name: 'Rock Rajesh Academy',
+  tagline: ['Dance', 'Music', 'Acting'],
+  logo: '/logo.jpg', // replace with the second logo when it arrives
+  heroImage: null, // e.g. '/images/hero.jpg' – a real student performance photo
+  founder: 'Rock Rajesh Dance Master',
+  phone: '+91 00000 00000',
+  email: 'info@yourdomain.com',
+  whatsapp: '910000000000',
+  address: 'Head office address to be updated',
+  social: { instagram: 'https://www.instagram.com/', youtube: 'https://www.youtube.com/', facebook: 'https://www.facebook.com/' },
+};
+
+export const stats = [
+  { value: 5, suffix: '', label: 'Branches' },
+  { value: 500, suffix: '+', label: 'Students', sample: true },
+  { value: 3, suffix: '', label: 'State-Level Trophies' },
+  { value: 15, suffix: '+', label: 'Expert Masters', sample: true },
+];
+
+/* ---------------------------- BRANCHES ---------------------------- */
+export const branches = [
+  { id: 'bhimadolu', name: 'Bhimadolu', address: 'Branch address to be updated', phone: '+91 00000 00001', timings: 'Mon – Sat · 5:00 PM – 8:00 PM', courses: ['Kuchipudi', 'Western Dance', 'Music'] },
+  { id: 'dwaraka-tirumala', name: 'Dwaraka Tirumala', address: 'Branch address to be updated', phone: '+91 00000 00002', timings: 'Mon – Sat · 5:00 PM – 8:00 PM', courses: ['Bharatanatyam', 'Kuchipudi', 'Acting'] },
+  { id: 'narayanapuram', name: 'Narayanapuram', address: 'Branch address to be updated', phone: '+91 00000 00003', timings: 'Mon – Sat · 5:30 PM – 8:30 PM', courses: ['Western Dance', 'Music', 'Acting'] },
+  { id: 'gundugolunu', name: 'Gundugolunu', address: 'Branch address to be updated', phone: '+91 00000 00004', timings: 'Mon – Sat · 5:00 PM – 8:00 PM', courses: ['Kuchipudi', 'Western Dance', 'Music'] },
+  { id: 'pulla', name: 'Pulla', address: 'Branch address to be updated', phone: '+91 00000 00005', timings: 'Mon – Sat · 5:30 PM – 8:30 PM', courses: ['Bharatanatyam', 'Music', 'Acting'] },
+];
+
+/* ----------------------------- COURSES ---------------------------- */
+export const courseCategories = {
+  dance: {
+    title: 'Dance Courses',
+    eyebrow: 'Dance',
+    icon: 'dance',
+    intro: 'From the timeless grace of classical forms to the energy of western styles – train with masters who bring rhythm, expression and stage presence to every class.',
+    courses: [
+      { name: 'Kuchipudi', desc: 'The classical dance-drama tradition – footwork, mudras, abhinaya and storytelling through movement.', level: 'Beginner to Advanced', duration: '3 Years', age: '6+ years' },
+      { name: 'Bharatanatyam', desc: 'Foundations of adavus, hastas and expression, building towards a complete arangetram-ready repertoire.', level: 'Beginner to Advanced', duration: '5 Years', age: '6+ years' },
+      { name: 'Western Dance', desc: 'Hip-hop, freestyle, contemporary and film dance with a focus on stamina, rhythm and confidence.', level: 'All levels', duration: 'Flexible', age: '5+ years' },
+      { name: 'Folk & Film Dance', desc: 'High-energy folk and cinematic choreography – perfect for annual days, festivals and competitions.', level: 'All levels', duration: 'Flexible', age: '5+ years' },
+    ],
+  },
+  music: {
+    title: 'Music Courses',
+    eyebrow: 'Music',
+    icon: 'music',
+    intro: 'Discover your voice and your instrument. Our music programmes cover classical foundations and contemporary performance for every age.',
+    courses: [
+      { name: 'Classical Vocal', desc: 'Voice culture, swaras, alankaras and varnams, building a strong classical base.', level: 'Beginner to Advanced', duration: '3 Years', age: '6+ years' },
+      { name: 'Light & Film Music', desc: 'Devotional, light and film songs with stage microphone technique and performance coaching.', level: 'All levels', duration: 'Flexible', age: '6+ years' },
+      { name: 'Keyboard', desc: 'Notes, chords and songs – from first lessons to playing along with a live band.', level: 'Beginner to Advanced', duration: '2 Years', age: '7+ years' },
+      { name: 'Rhythm & Percussion', desc: 'Tabla, drums and rhythm patterns that sharpen timing for dancers and musicians alike.', level: 'Beginner to Intermediate', duration: '2 Years', age: '7+ years' },
+    ],
+  },
+  acting: {
+    title: 'Acting Courses',
+    eyebrow: 'Acting',
+    icon: 'mask',
+    intro: 'Build expression, confidence and screen presence. Our acting classes cover stage, camera and voice for students who dream of the spotlight.',
+    courses: [
+      { name: 'Stage Acting', desc: 'Body language, expression, dialogue delivery and live performance for theatre and annual day plays.', level: 'All levels', duration: '1 Year', age: '8+ years' },
+      { name: 'Camera & Film Acting', desc: 'Screen presence, audition practice, scene work and monologues in front of the camera.', level: 'Intermediate', duration: '1 Year', age: '12+ years' },
+      { name: 'Voice & Expression', desc: 'Voice modulation, diction and emotion – the foundation of every confident performer.', level: 'Beginner', duration: '6 Months', age: '8+ years' },
+      { name: 'Kids Creative Drama', desc: 'Play-based drama and storytelling that builds confidence and imagination in young learners.', level: 'Beginner', duration: '6 Months', age: '5–10 years' },
+    ],
+  },
+};
+
+/* ----------------------------- FACULTY ---------------------------- */
+export const faculty = [
+  { name: 'Rock Rajesh Dance Master', role: 'Founder & Director', field: 'Dance', image: null, founder: true, bio: 'Founder and guiding force of the academy.' },
+  { name: 'Master Name 01', role: 'Kuchipudi Master', field: 'Dance', image: null, bio: 'Short profile to be updated.' },
+  { name: 'Master Name 02', role: 'Bharatanatyam Master', field: 'Dance', image: null, bio: 'Short profile to be updated.' },
+  { name: 'Master Name 03', role: 'Western Dance Master', field: 'Dance', image: null, bio: 'Short profile to be updated.' },
+  { name: 'Master Name 04', role: 'Vocal & Music Master', field: 'Music', image: null, bio: 'Short profile to be updated.' },
+  { name: 'Master Name 05', role: 'Keyboard & Rhythm Master', field: 'Music', image: null, bio: 'Short profile to be updated.' },
+  { name: 'Master Name 06', role: 'Acting Master', field: 'Acting', image: null, bio: 'Short profile to be updated.' },
+];
+
+/* --------------------------- ACHIEVEMENTS ------------------------- */
+export const achievementHighlights = [
+  { icon: 'trophy', value: '3', title: 'State-Level Participations' },
+  { icon: 'medal', value: '3', title: 'State-Level Trophy Wins' },
+  { icon: 'star', value: 'Hat-Trick', title: 'Hat-Trick Achievement' },
+  { icon: 'award', value: 'South India', title: 'Competition Records' },
+];
+
+export const achievementRecords = [
+  { year: '2026', title: 'State-Level Dance Competition – Trophy Winner', level: 'State Level', category: 'Competition', location: 'Venue, City', note: 'Details and evidence to be added.', image: null },
+  { year: '2025', title: 'State-Level Dance Competition – Trophy Winner', level: 'State Level', category: 'Competition', location: 'Venue, City', note: 'Details and evidence to be added.', image: null },
+  { year: '2024', title: 'State-Level Dance Competition – Trophy Winner', level: 'State Level', category: 'Competition', location: 'Venue, City', note: 'Details and evidence to be added.', image: null },
+  { year: '2024', title: 'Hat-Trick Achievement', level: 'State Level', category: 'Special', location: 'Venue, City', note: 'Three consecutive state-level trophies.', image: null },
+  { year: '2025', title: 'South India Competition Record', level: 'South India', category: 'Record', location: 'Venue, City', note: 'Details and evidence to be added.', image: null },
+];
+
+export const studentAchievements = [
+  { student: 'Student Name 01', title: 'Best Classical Dancer', event: 'State Competition', image: null },
+  { student: 'Student Name 02', title: 'First Prize – Western Dance', event: 'State Competition', image: null },
+  { student: 'Student Name 03', title: 'Best Expression Award', event: 'Annual Day', image: null },
+  { student: 'Student Name 04', title: 'Gold Medal – Solo Performance', event: 'South India Meet', image: null },
+];
+
+export const certificates = [
+  { title: 'State-Level Participation Certificate', issuer: 'Issuing body to be added', year: '2024' },
+  { title: 'State-Level Winner Certificate', issuer: 'Issuing body to be added', year: '2025' },
+  { title: 'South India Competition Certificate', issuer: 'Issuing body to be added', year: '2025' },
+  { title: 'Academy Excellence Badge', issuer: 'Rock Rajesh Academy', year: '2026' },
+];
+
+/* ------------------------------ GALLERY --------------------------- */
+export const galleryCategories = [
+  'All', 'Kuchipudi', 'Bharatanatyam', 'Western Dance', 'Music', 'Acting',
+  'Competition Winners', 'Annual Day', 'Temple Performances',
+];
+
+const mk = (category, n, type) => ({
+  id: `${category}-${n}`,
+  category,
+  type, // 'photo' | 'video'
+  title: `${category} – ${type === 'video' ? 'Performance Video' : 'Moment'} ${n}`,
+  image: null, // set to '/images/xyz.jpg' for a real photo
+  video: null, // set to a YouTube/MP4 link for a real video
+});
+
+export const galleryItems = galleryCategories.slice(1).flatMap((c, i) => [
+  mk(c, 1, 'photo'),
+  mk(c, 2, i % 2 ? 'video' : 'photo'),
+]);
+
+/* ------------------------------ EVENTS ---------------------------- */
+export const events = [
+  { id: 1, title: 'Annual Day Celebrations', type: 'Annual Day', date: '2027-03-20', place: 'Main Auditorium', desc: 'A grand evening of dance, music and drama by students from all five branches.', upcoming: true },
+  { id: 2, title: 'State-Level Dance Championship', type: 'Competition', date: '2027-02-08', place: 'Venue to be announced', desc: 'Our students represent the academy on the state stage.', upcoming: true },
+  { id: 3, title: 'Temple Festival Performance', type: 'Temple Performance', date: '2027-01-26', place: 'Local Temple', desc: 'Traditional Kuchipudi and Bharatanatyam offerings by senior students.', upcoming: true },
+  { id: 4, title: 'Summer Dance & Acting Workshop', type: 'Workshop', date: '2027-05-04', place: 'Head Branch', desc: 'A two-week intensive for beginners and intermediates.', upcoming: true },
+  { id: 5, title: 'Annual Day 2026', type: 'Annual Day', date: '2026-03-22', place: 'Main Auditorium', desc: 'A memorable night of performances from every branch.', upcoming: false },
+  { id: 6, title: 'State-Level Competition 2026', type: 'Competition', date: '2026-02-10', place: 'Venue, City', desc: 'Trophy-winning performances by our students.', upcoming: false },
+];
+
+/* --------------------------- TESTIMONIALS ------------------------- */
+export const testimonials = [
+  { name: 'Parent Name 01', role: 'Parent · Bhimadolu Branch', rating: 5, text: 'My daughter has grown so much in confidence since joining. The masters are patient and the stage opportunities are wonderful.' },
+  { name: 'Student Name 01', role: 'Student · Kuchipudi', rating: 5, text: 'Every class pushes me to improve. Performing on a big stage for the first time was a dream come true.' },
+  { name: 'Parent Name 02', role: 'Parent · Dwaraka Tirumala Branch', rating: 5, text: 'Discipline, culture and fun – all in one place. We love the regular updates about attendance and progress.' },
+  { name: 'Student Name 02', role: 'Student · Western Dance', rating: 5, text: 'The energy in the classes is unmatched. I have made great friends and learned so many new styles.' },
+  { name: 'Parent Name 03', role: 'Parent · Pulla Branch', rating: 5, text: 'The academy treats every child with care. My son looks forward to his music class every single day.' },
+  { name: 'Student Name 03', role: 'Student · Acting', rating: 5, text: 'Acting classes helped me overcome stage fear. I now speak with confidence in front of everyone.' },
+];
+
+export const whyUs = [
+  { icon: 'user', title: 'Expert Masters', text: 'Learn from experienced masters in dance, music and acting.' },
+  { icon: 'pin', title: 'Five Branches', text: 'Training centres close to home, with more branches planned.' },
+  { icon: 'trophy', title: 'Competition Ready', text: 'Regular state-level and regional competition opportunities.' },
+  { icon: 'award', title: 'Certified Levels', text: 'Structured levels with certificates and recognition.' },
+  { icon: 'star', title: 'Stage Experience', text: 'Annual day, temple and festival performances every year.' },
+  { icon: 'clock', title: 'Flexible Batches', text: 'Weekday and weekend batches for school-going students.' },
+];

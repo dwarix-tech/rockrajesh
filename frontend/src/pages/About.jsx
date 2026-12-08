@@ -1,0 +1,117 @@
+import { Link } from 'react-router-dom';
+import { site, whyUs } from '../data/siteData.js';
+import { usePageTitle } from '../hooks.js';
+import PageHero from '../components/PageHero.jsx';
+import Reveal from '../components/Reveal.jsx';
+import Icon from '../components/Icon.jsx';
+import Placeholder from '../components/Placeholder.jsx';
+import SectionTitle from '../components/SectionTitle.jsx';
+import SampleTag from '../components/SampleTag.jsx';
+
+const values = [
+  { icon: 'star', title: 'Passion', text: 'We teach with heart, and we help every student discover theirs.' },
+  { icon: 'check', title: 'Discipline', text: 'Practice, punctuality and respect are the foundation of every artist.' },
+  { icon: 'award', title: 'Excellence', text: 'We aim high – in the classroom, on stage and in competitions.' },
+  { icon: 'user', title: 'Inclusion', text: 'Every child and adult is welcome, whatever their starting point.' },
+];
+
+const journey = [
+  { year: 'Year', title: 'The Beginning', text: 'The academy opens its doors with a handful of students and a big dream.' },
+  { year: 'Year', title: 'Growing Branches', text: 'New branches open across the region as demand for quality training grows.' },
+  { year: 'Year', title: 'State-Level Success', text: 'Students represent the academy on the state stage and bring home trophies.' },
+  { year: 'Today', title: 'A Trusted Name', text: 'Five branches, dedicated masters and a growing family of performers.' },
+];
+
+export default function About() {
+  usePageTitle('About Academy');
+  return (
+    <>
+      <PageHero eyebrow="About us" title="About the Academy" sub="Dance. Music. Acting. One home for performing artists." crumb="About Academy" />
+
+      <section className="section">
+        <div className="container split">
+          <Reveal className="split-media">
+            <Placeholder icon="dance" label="Academy / group photo" ratio="4 / 3" />
+          </Reveal>
+          <Reveal delay={150}>
+            <span className="eyebrow">Our story</span>
+            <h2 className="h2-left">Building Performers, Building Confidence</h2>
+            <span className="gold-line left" />
+            <p>
+              Rock Rajesh Academy was founded by <strong>{site.founder}</strong> with a single
+              belief: the performing arts change lives. Today the academy teaches classical
+              and western dance, music and acting across five branches.
+            </p>
+            <p>
+              Our classes balance tradition with modern stagecraft. Students learn the
+              fundamentals, perform regularly and compete at state level and beyond.
+            </p>
+            <p className="muted">
+              <SampleTag /> This text is placeholder copy and will be replaced with the academy’s own story.
+            </p>
+          </Reveal>
+        </div>
+      </section>
+
+      <section className="section section-alt">
+        <div className="container grid g2">
+          <Reveal><div className="card pad mv-card"><span className="feat-icon"><Icon name="star" size={26} /></span><h3>Our Mission</h3><p>To provide world-class training in dance, music and acting that builds skill, character and confidence in every student.</p></div></Reveal>
+          <Reveal delay={120}><div className="card pad mv-card"><span className="feat-icon"><Icon name="trophy" size={26} /></span><h3>Our Vision</h3><p>To be South India’s most trusted performing arts academy – a place where talent is nurtured from the village stage to the national stage.</p></div></Reveal>
+        </div>
+      </section>
+
+      <section className="section">
+        <div className="container">
+          <SectionTitle eyebrow="What we stand for" title="Our Values" />
+          <div className="grid g4">
+            {values.map((v, i) => (
+              <Reveal delay={i * 100} key={v.title}>
+                <div className="feat-card card center-text">
+                  <span className="feat-icon"><Icon name={v.icon} size={26} /></span>
+                  <h3>{v.title}</h3>
+                  <p>{v.text}</p>
+                </div>
+              </Reveal>
+            ))}
+          </div>
+        </div>
+      </section>
+
+      <section className="section section-alt">
+        <div className="container narrow">
+          <SectionTitle eyebrow="Our journey" title="Milestones" />
+          <div className="timeline">
+            {journey.map((j, i) => (
+              <Reveal className="tl-item" delay={i * 100} key={j.title}>
+                <span className="tl-dot" />
+                <div className="tl-year">{j.year} <SampleTag /></div>
+                <h3>{j.title}</h3>
+                <p>{j.text}</p>
+              </Reveal>
+            ))}
+          </div>
+        </div>
+      </section>
+
+      <section className="section">
+        <div className="container">
+          <SectionTitle eyebrow="Why families choose us" title="Why Rock Rajesh Academy" />
+          <div className="grid g3">
+            {whyUs.map((w, i) => (
+              <Reveal delay={(i % 3) * 100} key={w.title}>
+                <div className="feat-card card">
+                  <span className="feat-icon"><Icon name={w.icon} size={26} /></span>
+                  <h3>{w.title}</h3>
+                  <p>{w.text}</p>
+                </div>
+              </Reveal>
+            ))}
+          </div>
+          <div className="center-row">
+            <Link to="/register" className="btn btn-gold">Enroll Now</Link>
+          </div>
+        </div>
+      </section>
+    </>
+  );
+}

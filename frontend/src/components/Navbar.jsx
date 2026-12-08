@@ -1,0 +1,133 @@
+import { useEffect, useState } from 'react';
+import { Link, NavLink, useLocation } from 'react-router-dom';
+import { site } from '../data/siteData.js';
+import Icon from './Icon.jsx';
+
+const NAV = [
+  { label: 'Home', to: '/' },
+  {
+    label: 'About',
+    children: [
+      { label: 'About Academy', to: '/about' },
+      { label: 'Founder', to: '/founder' },
+      { label: 'Masters & Faculty', to: '/faculty' },
+      { label: 'Testimonials', to: '/testimonials' },
+    ],
+  },
+  {
+    label: 'Courses',
+    children: [
+      { label: 'Dance Courses', to: '/courses/dance' },
+      { label: 'Music Courses', to: '/courses/music' },
+      { label: 'Acting Courses', to: '/courses/acting' },
+    ],
+  },
+  { label: 'Branches', to: '/branches' },
+  { label: 'Achievements', to: '/achievements' },
+  { label: 'Gallery', to: '/gallery' },
+  { label: 'Events', to: '/events' },
+  { label: 'Contact', to: '/contact' },
+];
+
+export default function Navbar() {
+  const [open, setOpen] = useState(false);
+  const [scrolled, setScrolled] = useState(false);
+  const { pathname } = useLocation();
+
+  useEffect(() => setOpen(false), [pathname]);
+
+  useEffect(() => {
+    const onScroll = () => setScrolled(window.scrollY > 24);
+    onScroll();
+    window.addEventListener('scroll', onScroll, { passive: true });
+    return () => window.removeEventListener('scroll', onScroll);
+  }, []);
+
+  useEffect(() => {
+    document.body.style.overflow = open ? 'hidden' : '';
+    return () => {
+      document.body.style.overflow = '';
+    };
+  }, [open]);
+
+  return (
+    <>
+    <header className={`nav ${scrolled ? 'scrolled' : ''}`}>
+      <div className="container nav-inner">
+        <Link to="/" className="brand" aria-label={`${site.name} home`}>
+          <img src={site.logo} alt={`${site.name} logo`} className="brand-logo" />
+          <span className="brand-text">
+            <strong>Rock Rajesh</strong>
+            <small>Academy</small>
+          </span>
+        </Link>
+
+        <nav className="nav-links" aria-label="Primary">
+          {NAV.map((item) =>
+            item.children ? (
+              <div className="nav-item has-sub" key={item.label}>
+                <button type="button" className="nav-btn">
+                  {item.label} <Icon name="chevron" size={14} />
+                </button>
+                <div className="sub">
+                  {item.children.map((c) => (
+                    <NavLink key={c.to} to={c.to}>
+                      {c.label}
+                    </NavLink>
+                  ))}
+                </div>
+              </div>
+            ) : (
+              <NavLink key={item.to} to={item.to} end={item.to === '/'} className="nav-item">
+                {item.label}
+              </NavLink>
+            )
+          )}
+        </nav>
+
+        <div className="nav-cta">
+          <Link to="/login" className="btn btn-outline btn-sm">
+            <Icon name="lock" size={15} /> Login
+          </Link>
+          <Link to="/register" className="btn btn-gold btn-sm">
+            Enroll Now
+          </Link>
+        </div>
+
+        <button
+          type="button"
+          className="burger"
+          onClick={() => setOpen((v) => !v)}
+          aria-label={open ? 'Close menu' : 'Open menu'}
+          aria-expanded={open}
+        >
+          <Icon name={open ? 'close' : 'menu'} size={26} />
+        </button>
+      </div>
+
+    </header>
+      <div className={`drawer ${open ? 'open' : ''}`}>
+      {NAV.map((item) =>
+        item.children ? (
+          <div className="drawer-group" key={item.label}>
+            <span className="drawer-label">{item.label}</span>
+            {item.children.map((c) => (
+              <NavLink key={c.to} to={c.to}>
+                {c.label}
+              </NavLink>
+            ))}
+          </div>
+        ) : (
+          <NavLink key={item.to} to={item.to} end={item.to === '/'}>
+            {item.label}
+          </NavLink>
+        )
+      )}
+      <div className="drawer-cta">
+        <Link to="/login" className="btn btn-outline">Student Login</Link>
+        <Link to="/register" className="btn btn-gold">Enroll Now</Link>
+      </div>
+    </div>
+    </>
+  );
+}
