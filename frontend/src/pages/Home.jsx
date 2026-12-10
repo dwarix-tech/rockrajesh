@@ -73,11 +73,10 @@ export default function Home() {
           {stats.map((s) => (
             <Reveal className="stat" key={s.label}>
               <div className="stat-num"><CountUp end={s.value} suffix={s.suffix} /></div>
-              <div className="stat-label">{s.label}{s.sample && SHOW_SAMPLE_TAGS ? ' *' : ''}</div>
+              <div className="stat-label">{s.label}</div>
             </Reveal>
           ))}
         </div>
-        {SHOW_SAMPLE_TAGS && <p className="sample-note container">* Sample figures – to be replaced with real numbers.</p>}
       </section>
 
       {/* DISCIPLINES */}
@@ -92,7 +91,7 @@ export default function Home() {
             {Object.entries(courseCategories).map(([key, c], i) => (
               <Reveal delay={i * 120} key={key}>
                 <Link to={`/courses/${key}`} className="disc-card card">
-                  <Placeholder icon={c.icon} label={`${c.eyebrow} – photo coming soon`} ratio="4 / 3" rounded={false} />
+                  <Placeholder src={c.image} alt={c.eyebrow} icon={c.icon} label={`${c.eyebrow} – photo coming soon`} ratio="4 / 3" rounded={false} />
                   <div className="disc-body">
                     <span className="disc-icon"><Icon name={c.icon} size={24} /></span>
                     <h3>{c.eyebrow}</h3>

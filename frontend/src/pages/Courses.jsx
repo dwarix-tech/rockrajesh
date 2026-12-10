@@ -21,7 +21,7 @@ export default function Courses({ category }) {
 
   return (
     <>
-      <PageHero eyebrow={c.eyebrow} title={c.title} sub={c.intro} crumb={c.title} />
+      <PageHero eyebrow={c.eyebrow} title={c.title} sub={c.intro} crumb={c.title} image={c.image} />
 
       <section className="section">
         <div className="container">
@@ -30,7 +30,7 @@ export default function Courses({ category }) {
             {c.courses.map((course, i) => (
               <Reveal delay={(i % 2) * 120} key={course.name}>
                 <article className="course-card card">
-                  <Placeholder icon={c.icon} label={`${course.name} photo`} ratio="16 / 9" rounded={false} />
+                  <Placeholder src={course.image} alt={course.name} icon={c.icon} label={`${course.name} photo`} ratio="16 / 9" rounded={false} />
                   <div className="course-body">
                     <h3>{course.name}</h3>
                     <p>{course.desc}</p>

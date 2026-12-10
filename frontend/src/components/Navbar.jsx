@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { Link, NavLink, useLocation } from 'react-router-dom';
-import { site } from '../data/siteData.js';
+import { site, tickerUpdates } from '../data/siteData.js';
 import Icon from './Icon.jsx';
 
 const NAV = [
@@ -25,9 +25,17 @@ const NAV = [
   { label: 'Branches', to: '/branches' },
   { label: 'Achievements', to: '/achievements' },
   { label: 'Gallery', to: '/gallery' },
-  { label: 'Events', to: '/events' },
+  { label: 'Events & Programs', to: '/events' },
   { label: 'Contact', to: '/contact' },
 ];
+
+function formatWhatsApp(number) {
+  const digits = String(number || '').replace(/\D/g, '');
+  if (digits.length === 12) {
+    return `+${digits.slice(0, 2)} ${digits.slice(2, 7)} ${digits.slice(7)}`;
+  }
+  return number.startsWith('+') ? number : `+${number}`;
+}
 
 export default function Navbar() {
   const [open, setOpen] = useState(false);
@@ -53,7 +61,37 @@ export default function Navbar() {
   return (
     <>
     <header className={`nav ${scrolled ? 'scrolled' : ''}`}>
-      <div className="container nav-inner">
+      <div className="topbar">
+        <div className="container nav-container topbar-inner">
+          <div className="topbar-left">
+            <a href={`tel:${site.phone.replace(/\s+/g, '')}`} className="topbar-link">
+              <Icon name="phone" size={14} />
+              <span>{site.phone}</span>
+            </a>
+            <a href={`mailto:${site.email}`} className="topbar-link">
+              <Icon name="mail" size={14} />
+              <span>{site.email}</span>
+            </a>
+            <a
+              href={`https://wa.me/${site.whatsapp}`}
+              target="_blank"
+              rel="noreferrer"
+              className="topbar-link topbar-wa"
+            >
+              <Icon name="whatsapp" size={14} />
+              <span>WhatsApp: {formatWhatsApp(site.whatsapp)}</span>
+            </a>
+          </div>
+          <div className="topbar-right">
+            <span className="topbar-pill"><i aria-hidden="true" />5 Branches</span>
+            <span className="topbar-pill"><i aria-hidden="true" />Dance · Music · Acting</span>
+            <span className="topbar-pill"><i aria-hidden="true" />State-Level Awardees</span>
+          </div>
+        </div>
+      </div>
+
+      <div className="nav-main">
+        <div className="container nav-container nav-inner">
         <Link to="/" className="brand" aria-label={`${site.name} home`}>
           <img src={site.logo} alt={`${site.name} logo`} className="brand-logo" />
           <span className="brand-text">
@@ -103,8 +141,33 @@ export default function Navbar() {
         >
           <Icon name={open ? 'close' : 'menu'} size={26} />
         </button>
+        </div>
       </div>
 
+      {tickerUpdates.length > 0 && (
+        <div className="ticker" role="region" aria-label="Latest academy updates">
+          <div className="ticker-badge">⚡ UPDATES</div>
+          <div className="ticker-viewport">
+            <div className="ticker-track">
+              {[0, 1].map((dup) => (
+                <div className="ticker-group" key={dup} aria-hidden={dup === 1}>
+                  {tickerUpdates.map((item, idx) => (
+                    <Link
+                      key={`${dup}-${idx}`}
+                      to={item.to || '/register'}
+                      tabIndex={dup === 1 ? -1 : undefined}
+                      className="ticker-item"
+                    >
+                      <span>{item.text}</span>
+                      <span className="ticker-sep" aria-hidden="true">✦</span>
+                    </Link>
+                  ))}
+                </div>
+              ))}
+            </div>
+          </div>
+        </div>
+      )}
     </header>
       <div className={`drawer ${open ? 'open' : ''}`}>
       {NAV.map((item) =>

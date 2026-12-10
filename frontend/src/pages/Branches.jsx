@@ -15,28 +15,49 @@ export default function Branches() {
 
       <section className="section">
         <div className="container grid g3">
-          {branches.map((b, i) => (
+          {branches.map((b, i) => {
+            const locationUrl = b.mapUrl || `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent('Rock Rajesh Academy ' + b.name)}`;
+            return (
             <Reveal delay={(i % 3) * 100} key={b.id}>
-              <article className="branch-card card">
+              <article className={`branch-card card ${b.isHead ? 'head' : ''}`}>
                 <Placeholder icon="pin" label={`${b.name} branch photo`} ratio="16 / 9" rounded={false} />
                 <div className="branch-body">
-                  <h3>{b.name}</h3>
+                  <div className="branch-head-row">
+                    <h3>{b.name}</h3>
+                    {b.isHead && (
+                      <span className="head-badge">
+                        <Icon name="star" size={13} /> Head of Branches
+                      </span>
+                    )}
+                  </div>
                   <ul className="info-list">
-                    <li><Icon name="pin" size={16} /> {b.address}</li>
+                    <li>
+                      <Icon name="pin" size={16} />{' '}
+                      <a href={locationUrl} target="_blank" rel="noreferrer" className="info-link">
+                        {b.address}
+                      </a>
+                    </li>
                     <li><Icon name="phone" size={16} /> {b.phone}</li>
                     <li><Icon name="clock" size={16} /> {b.timings}</li>
                   </ul>
                   <div className="chip-row">
-                    {b.courses.map((c) => <span className="chip" key={c}>{c}</span>)}
+                    {b.courses.map((c) => (
+                      <Link to={`/courses/${c.toLowerCase()}`} className="chip chip-link" key={c}>
+                        {c}
+                      </Link>
+                    ))}
                   </div>
                   <div className="btn-row">
                     <Link to={`/register?branch=${b.id}`} className="btn btn-gold btn-sm">Register Here</Link>
-                    <a href={`https://www.google.com/maps/search/${encodeURIComponent('Rock Rajesh Academy ' + b.name)}`} target="_blank" rel="noreferrer" className="btn btn-outline btn-sm">Directions</a>
+                    <a href={locationUrl} target="_blank" rel="noreferrer" className="btn btn-outline btn-sm">
+                      <Icon name="pin" size={15} /> Location
+                    </a>
                   </div>
                 </div>
               </article>
             </Reveal>
-          ))}
+            );
+          })}
           <Reveal delay={200}>
             <div className="branch-card card soon">
               <Icon name="star" size={34} />
