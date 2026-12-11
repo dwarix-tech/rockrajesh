@@ -5,7 +5,6 @@ import PageHero from '../components/PageHero.jsx';
 import Reveal from '../components/Reveal.jsx';
 import Icon from '../components/Icon.jsx';
 import Placeholder from '../components/Placeholder.jsx';
-import SampleTag from '../components/SampleTag.jsx';
 
 export default function Branches() {
   usePageTitle('Branches');
@@ -19,14 +18,14 @@ export default function Branches() {
             const locationUrl = b.mapUrl || `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent('Rock Rajesh Academy ' + b.name)}`;
             return (
             <Reveal delay={(i % 3) * 100} key={b.id}>
-              <article className={`branch-card card ${b.isHead ? 'head' : ''}`}>
+              <article className={`branch-card card ${b.highlight || ''}`}>
                 <Placeholder icon="pin" label={`${b.name} branch photo`} ratio="16 / 9" rounded={false} />
                 <div className="branch-body">
                   <div className="branch-head-row">
                     <h3>{b.name}</h3>
-                    {b.isHead && (
-                      <span className="head-badge">
-                        <Icon name="star" size={13} /> Head of Branches
+                    {b.badge && (
+                      <span className={`branch-badge ${b.highlight || ''}`}>
+                        <Icon name={b.badgeIcon || 'star'} size={13} /> {b.badge}
                       </span>
                     )}
                   </div>
@@ -37,7 +36,17 @@ export default function Branches() {
                         {b.address}
                       </a>
                     </li>
-                    <li><Icon name="phone" size={16} /> {b.phone}</li>
+                    <li>
+                      <Icon name="phone" size={16} />{' '}
+                      <span>
+                        {b.phone.split(' / ').map((num, idx) => (
+                          <span key={num}>
+                            {idx > 0 && ' / '}
+                            <a href={`tel:${num.replace(/\s+/g, '')}`} className="info-link phone-link">{num}</a>
+                          </span>
+                        ))}
+                      </span>
+                    </li>
                     <li><Icon name="clock" size={16} /> {b.timings}</li>
                   </ul>
                   <div className="chip-row">
@@ -66,7 +75,6 @@ export default function Branches() {
             </div>
           </Reveal>
         </div>
-        <p className="container muted center-text"><SampleTag /> Addresses, phone numbers and timings are placeholders.</p>
       </section>
     </>
   );

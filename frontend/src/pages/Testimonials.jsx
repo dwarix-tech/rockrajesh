@@ -21,7 +21,7 @@ export default function Testimonials() {
                 <figcaption>
                   <div className="avatar">{t.name.charAt(0)}</div>
                   <div>
-                    <strong>{t.name}</strong> <SampleTag />
+                    <strong>{t.name}</strong> {t.sample && <SampleTag />}
                     <small>{t.role}</small>
                   </div>
                 </figcaption>

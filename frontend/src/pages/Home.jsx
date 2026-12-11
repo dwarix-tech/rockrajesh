@@ -3,7 +3,7 @@ import {
   site, stats, courseCategories, achievementHighlights, whyUs,
   galleryItems, events, SHOW_SAMPLE_TAGS,
 } from '../data/siteData.js';
-import { usePageTitle, formatDate } from '../hooks.js';
+import { usePageTitle, getEventDateParts } from '../hooks.js';
 import Reveal from '../components/Reveal.jsx';
 import CountUp from '../components/CountUp.jsx';
 import Icon from '../components/Icon.jsx';
@@ -199,22 +199,25 @@ export default function Home() {
         <div className="container">
           <SectionTitle eyebrow="Mark your calendar" title="Upcoming Events" />
           <div className="grid g3">
-            {upcoming.map((e, i) => (
-              <Reveal delay={i * 100} key={e.id}>
-                <div className="ev-card card">
-                  <div className="ev-date">
-                    <strong>{formatDate(e.date, { day: '2-digit' })}</strong>
-                    <span>{formatDate(e.date, { month: 'short' })}</span>
-                    <small>{formatDate(e.date, { year: 'numeric' })}</small>
+            {upcoming.map((e, i) => {
+              const d = getEventDateParts(e);
+              return (
+                <Reveal delay={i * 100} key={e.id}>
+                  <div className="ev-card card">
+                    <div className={`ev-date ${d.compact ? 'compact' : ''}`}>
+                      <strong>{d.primary}</strong>
+                      {d.secondary && <span>{d.secondary}</span>}
+                      <small>{d.year}</small>
+                    </div>
+                    <div>
+                      <span className="tag">{e.type}</span>
+                      <h3>{e.title}</h3>
+                      <p><Icon name="pin" size={14} /> {e.place}</p>
+                    </div>
                   </div>
-                  <div>
-                    <span className="tag">{e.type}</span>
-                    <h3>{e.title}</h3>
-                    <p><Icon name="pin" size={14} /> {e.place}</p>
-                  </div>
-                </div>
-              </Reveal>
-            ))}
+                </Reveal>
+              );
+            })}
           </div>
           <div className="center-row">
             <Link to="/events" className="btn btn-outline">All Events</Link>

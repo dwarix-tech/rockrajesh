@@ -29,14 +29,6 @@ const NAV = [
   { label: 'Contact', to: '/contact' },
 ];
 
-function formatWhatsApp(number) {
-  const digits = String(number || '').replace(/\D/g, '');
-  if (digits.length === 12) {
-    return `+${digits.slice(0, 2)} ${digits.slice(2, 7)} ${digits.slice(7)}`;
-  }
-  return number.startsWith('+') ? number : `+${number}`;
-}
-
 export default function Navbar() {
   const [open, setOpen] = useState(false);
   const [scrolled, setScrolled] = useState(false);
@@ -64,22 +56,38 @@ export default function Navbar() {
       <div className="topbar">
         <div className="container nav-container topbar-inner">
           <div className="topbar-left">
-            <a href={`tel:${site.phone.replace(/\s+/g, '')}`} className="topbar-link">
+            <span className="topbar-link">
               <Icon name="phone" size={14} />
-              <span>{site.phone}</span>
-            </a>
+              <a
+                href={`https://wa.me/${site.whatsapp}`}
+                target="_blank"
+                rel="noreferrer"
+                className="topbar-wa-btn"
+                title={`WhatsApp ${site.phone}`}
+                aria-label="Chat on WhatsApp"
+              >
+                <Icon name="whatsapp" size={14} />
+              </a>
+              <a href={`tel:${site.phone.replace(/\s+/g, '')}`}>{site.phone}</a>
+              {site.altPhone && (
+                <>
+                  <span aria-hidden="true">/</span>
+                  <a href={`tel:${site.altPhone.replace(/\s+/g, '')}`}>{site.altPhone}</a>
+                </>
+              )}
+            </span>
             <a href={`mailto:${site.email}`} className="topbar-link">
               <Icon name="mail" size={14} />
               <span>{site.email}</span>
             </a>
             <a
-              href={`https://wa.me/${site.whatsapp}`}
+              href={site.social.instagram}
               target="_blank"
               rel="noreferrer"
-              className="topbar-link topbar-wa"
+              className="topbar-link topbar-ig"
             >
-              <Icon name="whatsapp" size={14} />
-              <span>WhatsApp: {formatWhatsApp(site.whatsapp)}</span>
+              <Icon name="instagram" size={14} />
+              <span>@rock_rajesh_academy</span>
             </a>
           </div>
           <div className="topbar-right">

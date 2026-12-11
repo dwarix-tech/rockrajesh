@@ -33,11 +33,12 @@ export const site = {
   logo: '/logo.jpg?v=2', // replace with the second logo when it arrives
   heroImage: null, // e.g. '/images/hero.jpg' – a real student performance photo
   founder: 'Rock Rajesh Dance Master',
-  phone: '+91 98765 43210',
+  phone: '+91 90630 30366',
+  altPhone: '+91 79893 06616',
   email: 'rockrajeshacademy@gmail.com',
-  whatsapp: '919876543210',
+  whatsapp: '919063030366',
   address: 'Head office address to be updated',
-  social: { instagram: 'https://www.instagram.com/', youtube: 'https://www.youtube.com/', facebook: 'https://www.facebook.com/' },
+  social: { instagram: 'https://www.instagram.com/rock_rajesh_academy/', youtube: 'https://www.youtube.com/@RockRajeshAcademy', facebook: 'https://www.facebook.com/' },
 };
 
 export const tickerUpdates = [
@@ -57,11 +58,11 @@ export const stats = [
 
 /* ---------------------------- BRANCHES ---------------------------- */
 export const branches = [
-  { id: 'bhimadolu', name: 'Bhimadolu', isHead: true, address: 'Branch address to be updated', phone: '+91 00000 00001', timings: 'Mon – Sat · 5:00 PM – 8:00 PM', courses: ['Dance', 'Music', 'Acting'], mapUrl: 'https://www.google.com/maps/search/?api=1&query=Rock+Rajesh+Academy+Bhimadolu+Andhra+Pradesh' },
-  { id: 'dwaraka-tirumala', name: 'Dwaraka Tirumala', address: 'Branch address to be updated', phone: '+91 00000 00002', timings: 'Mon – Sat · 5:00 PM – 8:00 PM', courses: ['Dance', 'Music', 'Acting'], mapUrl: 'https://www.google.com/maps/search/?api=1&query=Rock+Rajesh+Academy+Dwaraka+Tirumala+Andhra+Pradesh' },
-  { id: 'narayanapuram', name: 'Narayanapuram', address: 'Branch address to be updated', phone: '+91 00000 00003', timings: 'Mon – Sat · 5:30 PM – 8:30 PM', courses: ['Dance', 'Music', 'Acting'], mapUrl: 'https://www.google.com/maps/search/?api=1&query=Rock+Rajesh+Academy+Narayanapuram+Andhra+Pradesh' },
-  { id: 'gundugolunu', name: 'Gundugolunu', address: 'Branch address to be updated', phone: '+91 00000 00004', timings: 'Mon – Sat · 5:00 PM – 8:00 PM', courses: ['Dance', 'Music', 'Acting'], mapUrl: 'https://www.google.com/maps/search/?api=1&query=Rock+Rajesh+Academy+Gundugolunu+Andhra+Pradesh' },
-  { id: 'pulla', name: 'Pulla', address: 'Branch address to be updated', phone: '+91 00000 00005', timings: 'Mon – Sat · 5:30 PM – 8:30 PM', courses: ['Dance', 'Music', 'Acting'], mapUrl: 'https://www.google.com/maps/search/?api=1&query=Rock+Rajesh+Academy+Pulla+Andhra+Pradesh' },
+  { id: 'bhimadolu', name: 'Bhimadolu', badge: 'Head of Branches', badgeIcon: 'star', highlight: 'head', address: 'Branch address to be updated', phone: '+91 90630 30366 / +91 79893 06616', timings: 'Mon – Sun · 10:00 AM – 8:00 PM', courses: ['Dance', 'Music', 'Acting'], mapUrl: 'https://www.google.com/maps/search/?api=1&query=Rock+Rajesh+Academy+Bhimadolu+Andhra+Pradesh' },
+  { id: 'dwaraka-tirumala', name: 'Dwaraka Tirumala', badge: 'Cultural Activity Branch', badgeIcon: 'award', highlight: 'cultural', address: 'Branch address to be updated', phone: '+91 90630 30366 / +91 79893 06616', timings: 'Mon – Sun · 10:00 AM – 8:00 PM', courses: ['Dance', 'Music', 'Acting'], mapUrl: 'https://www.google.com/maps/search/?api=1&query=Rock+Rajesh+Academy+Dwaraka+Tirumala+Andhra+Pradesh' },
+  { id: 'narayanapuram', name: 'Narayanapuram', address: 'Branch address to be updated', phone: '+91 90630 30366 / +91 79893 06616', timings: 'Mon – Sun · 10:00 AM – 8:00 PM', courses: ['Dance', 'Music', 'Acting'], mapUrl: 'https://www.google.com/maps/search/?api=1&query=Rock+Rajesh+Academy+Narayanapuram+Andhra+Pradesh' },
+  { id: 'gundugolunu', name: 'Gundugolunu', address: 'Branch address to be updated', phone: '+91 90630 30366 / +91 79893 06616', timings: 'Mon – Sun · 10:00 AM – 8:00 PM', courses: ['Dance', 'Music', 'Acting'], mapUrl: 'https://www.google.com/maps/search/?api=1&query=Rock+Rajesh+Academy+Gundugolunu+Andhra+Pradesh' },
+  { id: 'pulla', name: 'Pulla', address: 'Branch address to be updated', phone: '+91 90630 30366 / +91 79893 06616', timings: 'Mon – Sun · 10:00 AM – 8:00 PM', courses: ['Dance', 'Music', 'Acting'], mapUrl: 'https://www.google.com/maps/search/?api=1&query=Rock+Rajesh+Academy+Pulla+Andhra+Pradesh' },
 ];
 
 /* ----------------------------- COURSES ---------------------------- */
@@ -178,22 +179,21 @@ export const galleryItems = galleryCategories.slice(1).flatMap((c, i) => [
 
 /* ------------------------------ EVENTS ---------------------------- */
 export const events = [
-  { id: 1, title: 'Annual Day Celebrations', type: 'Annual Day', date: '2027-03-20', place: 'Main Auditorium', desc: 'A grand evening of dance, music and drama by students from all five branches.', upcoming: true },
-  { id: 2, title: 'State-Level Dance Championship', type: 'Competition', date: '2027-02-08', place: 'Venue to be announced', desc: 'Our students represent the academy on the state stage.', upcoming: true },
-  { id: 3, title: 'Temple Festival Performance', type: 'Temple Performance', date: '2027-01-26', place: 'Local Temple', desc: 'Traditional Kuchipudi and Bharatanatyam offerings by senior students.', upcoming: true },
-  { id: 4, title: 'Summer Dance & Acting Workshop', type: 'Workshop', date: '2027-05-04', place: 'Head Branch', desc: 'A two-week intensive for beginners and intermediates.', upcoming: true },
-  { id: 5, title: 'Annual Day 2026', type: 'Annual Day', date: '2026-03-22', place: 'Main Auditorium', desc: 'A memorable night of performances from every branch.', upcoming: false },
-  { id: 6, title: 'State-Level Competition 2026', type: 'Competition', date: '2026-02-10', place: 'Venue, City', desc: 'Trophy-winning performances by our students.', upcoming: false },
+  { id: 1, title: 'Srikalahasti Temple Performance', type: 'Temple Performance', date: '2027-01-15', dateLabel: 'JAN–FEB', yearLabel: '2027', place: 'Srikalahasti Temple', desc: 'Traditional Kuchipudi and Bharatanatyam offerings by our academy students at Srikalahasti.', upcoming: true },
+  { id: 2, title: 'South India Competition', type: 'Competition', date: '2027-02-15', dateLabel: 'FEB', yearLabel: '2027', place: 'Venue to be announced', desc: 'Our students represent Rock Rajesh Academy on the South India competition stage.', upcoming: true },
+  { id: 3, title: 'Annual Day Celebrations', type: 'Annual Day', date: '2027-05-15', dateLabel: 'MAY', yearLabel: '2027', place: 'Main Auditorium', desc: 'A grand evening of dance, music and acting by students from all five branches.', upcoming: true },
+  { id: 4, title: 'Annual Day 2026', type: 'Annual Day', date: '2026-03-22', place: 'Main Auditorium', desc: 'A memorable night of performances from every branch.', upcoming: false, sample: true },
+  { id: 5, title: 'State-Level Competition 2026', type: 'Competition', date: '2026-02-10', place: 'Venue, City', desc: 'Trophy-winning performances by our students.', upcoming: false, sample: true },
 ];
 
 /* --------------------------- TESTIMONIALS ------------------------- */
 export const testimonials = [
-  { name: 'Parent Name 01', role: 'Parent · Bhimadolu Branch', rating: 5, text: 'My daughter has grown so much in confidence since joining. The masters are patient and the stage opportunities are wonderful.' },
-  { name: 'Student Name 01', role: 'Student · Kuchipudi', rating: 5, text: 'Every class pushes me to improve. Performing on a big stage for the first time was a dream come true.' },
-  { name: 'Parent Name 02', role: 'Parent · Dwaraka Tirumala Branch', rating: 5, text: 'Discipline, culture and fun – all in one place. We love the regular updates about attendance and progress.' },
-  { name: 'Student Name 02', role: 'Student · Western Dance', rating: 5, text: 'The energy in the classes is unmatched. I have made great friends and learned so many new styles.' },
-  { name: 'Parent Name 03', role: 'Parent · Pulla Branch', rating: 5, text: 'The academy treats every child with care. My son looks forward to his music class every single day.' },
-  { name: 'Student Name 03', role: 'Student · Acting', rating: 5, text: 'Acting classes helped me overcome stage fear. I now speak with confidence in front of everyone.' },
+  { name: 'Nagireddy Priya', role: 'Parent of Nagireddy Darshini · Bhimadolu Branch', rating: 5, text: 'My daughter has grown so much in confidence since joining. The masters are patient and the stage opportunities are wonderful.' },
+  { name: 'Nagireddy Darshini', role: 'Student · Bhimadolu Branch', rating: 5, text: 'Every class pushes me to improve. Performing on a big stage for the first time was a dream come true.' },
+  { name: 'Sai', role: 'Parent of Lalitha · Dwaraka Tirumala Branch', rating: 5, text: 'Discipline, culture and fun – all in one place. We love the regular updates about attendance and progress.' },
+  { name: 'Lalitha', role: 'Student · Dwaraka Tirumala Branch', rating: 5, text: 'The energy in the classes is unmatched. I have made great friends and learned so many new styles.' },
+  { name: 'Nagu', role: 'Parent of Jahnavi · Bhimadolu Branch', rating: 5, text: 'The academy treats every child with care. My daughter looks forward to her classes every single day.' },
+  { name: 'Jahnavi', role: 'Student · Bhimadolu Branch', rating: 5, text: 'Acting and dance classes helped me overcome stage fear. I now perform with confidence in front of everyone.' },
 ];
 
 export const whyUs = [

@@ -19,9 +19,18 @@ export default function Footer() {
             musicians and actors.
           </p>
           <div className="socials">
-            <a href={site.social.instagram} aria-label="Instagram">IG</a>
-            <a href={site.social.youtube} aria-label="YouTube">YT</a>
-            <a href={site.social.facebook} aria-label="Facebook">FB</a>
+            <a href={site.social.instagram} target="_blank" rel="noreferrer" aria-label="Instagram">
+              <Icon name="instagram" size={16} />
+            </a>
+            <a href={site.social.youtube} target="_blank" rel="noreferrer" aria-label="YouTube">
+              <Icon name="youtube" size={16} />
+            </a>
+            <a href={`https://wa.me/${site.whatsapp}`} target="_blank" rel="noreferrer" aria-label="WhatsApp">
+              <Icon name="whatsapp" size={16} />
+            </a>
+            <a href={`mailto:${site.email}`} aria-label="Email">
+              <Icon name="mail" size={16} />
+            </a>
           </div>
         </div>
 
@@ -60,8 +69,27 @@ export default function Footer() {
         <div>
           <h4>Contact</h4>
           <ul className="foot-contact">
-            <li><Icon name="phone" size={16} /> {site.phone}</li>
-            <li><Icon name="mail" size={16} /> {site.email}</li>
+            <li>
+              <Icon name="phone" size={16} />
+              <span className="foot-phones">
+                <a href={`tel:${site.phone.replace(/\s+/g, '')}`}>{site.phone}</a>
+                {site.altPhone && (
+                  <a href={`tel:${site.altPhone.replace(/\s+/g, '')}`}>{site.altPhone}</a>
+                )}
+              </span>
+            </li>
+            <li>
+              <Icon name="mail" size={16} />
+              <a href={`mailto:${site.email}`}>{site.email}</a>
+            </li>
+            <li>
+              <Icon name="instagram" size={16} />
+              <a href={site.social.instagram} target="_blank" rel="noreferrer">@rock_rajesh_academy</a>
+            </li>
+            <li>
+              <Icon name="youtube" size={16} />
+              <a href={site.social.youtube} target="_blank" rel="noreferrer">@RockRajeshAcademy</a>
+            </li>
             <li><Icon name="pin" size={16} /> {site.address}</li>
           </ul>
         </div>

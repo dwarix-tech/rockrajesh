@@ -27,10 +27,24 @@ export default function Contact() {
               <h2 className="h2-left">Visit or Call Us</h2>
               <span className="gold-line left" />
               <ul className="info-list big">
-                <li><span className="feat-icon sm"><Icon name="phone" size={20} /></span><div><strong>Phone</strong><span>{site.phone}</span></div></li>
+                <li>
+                  <span className="feat-icon sm"><Icon name="phone" size={20} /></span>
+                  <div>
+                    <strong>Phone</strong>
+                    <span>
+                      <a href={`tel:${site.phone.replace(/\s+/g, '')}`} className="phone-link">{site.phone}</a>
+                      {site.altPhone && (
+                        <>
+                          {' / '}
+                          <a href={`tel:${site.altPhone.replace(/\s+/g, '')}`} className="phone-link">{site.altPhone}</a>
+                        </>
+                      )}
+                    </span>
+                  </div>
+                </li>
                 <li><span className="feat-icon sm"><Icon name="mail" size={20} /></span><div><strong>Email</strong><span>{site.email}</span></div></li>
                 <li><span className="feat-icon sm"><Icon name="pin" size={20} /></span><div><strong>Head Office</strong><span>{site.address}</span></div></li>
-                <li><span className="feat-icon sm"><Icon name="clock" size={20} /></span><div><strong>Office Hours</strong><span>Mon – Sat · 10:00 AM – 7:00 PM</span></div></li>
+                <li><span className="feat-icon sm"><Icon name="clock" size={20} /></span><div><strong>Class &amp; Office Hours</strong><span>Mon – Sun · 10:00 AM – 8:00 PM</span></div></li>
               </ul>
               <a className="btn btn-gold" href={`https://wa.me/${site.whatsapp}`} target="_blank" rel="noreferrer">
                 <Icon name="chat" size={18} /> WhatsApp Us

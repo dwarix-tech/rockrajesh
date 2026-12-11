@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { events } from '../data/siteData.js';
-import { usePageTitle, formatDate } from '../hooks.js';
+import { usePageTitle, getEventDateParts } from '../hooks.js';
 import PageHero from '../components/PageHero.jsx';
 import Reveal from '../components/Reveal.jsx';
 import Icon from '../components/Icon.jsx';
@@ -23,23 +23,26 @@ export default function Events() {
             <button className={tab === 'past' ? 'on' : ''} onClick={() => setTab('past')}>Past Events</button>
           </div>
           <div className="ev-list">
-            {list.map((e, i) => (
-              <Reveal delay={i * 80} key={e.id}>
-                <div className="ev-card card wide">
-                  <div className="ev-date">
-                    <strong>{formatDate(e.date, { day: '2-digit' })}</strong>
-                    <span>{formatDate(e.date, { month: 'short' })}</span>
-                    <small>{formatDate(e.date, { year: 'numeric' })}</small>
+            {list.map((e, i) => {
+              const d = getEventDateParts(e);
+              return (
+                <Reveal delay={i * 80} key={e.id}>
+                  <div className="ev-card card wide">
+                    <div className={`ev-date ${d.compact ? 'compact' : ''}`}>
+                      <strong>{d.primary}</strong>
+                      {d.secondary && <span>{d.secondary}</span>}
+                      <small>{d.year}</small>
+                    </div>
+                    <div className="ev-info">
+                      <div><span className="tag">{e.type}</span> {e.sample && <SampleTag />}</div>
+                      <h3>{e.title}</h3>
+                      <p>{e.desc}</p>
+                      <p className="muted"><Icon name="pin" size={14} /> {e.place}</p>
+                    </div>
                   </div>
-                  <div className="ev-info">
-                    <div><span className="tag">{e.type}</span> <SampleTag /></div>
-                    <h3>{e.title}</h3>
-                    <p>{e.desc}</p>
-                    <p className="muted"><Icon name="pin" size={14} /> {e.place}</p>
-                  </div>
-                </div>
-              </Reveal>
-            ))}
+                </Reveal>
+              );
+            })}
           </div>
         </div>
       </section>
