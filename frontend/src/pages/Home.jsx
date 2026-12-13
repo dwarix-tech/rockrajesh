@@ -1,7 +1,8 @@
-import { Link } from 'react-router-dom';
+import { useEffect, useLayoutEffect, useState } from 'react';
+import { Link, useOutletContext } from 'react-router-dom';
 import {
   site, stats, courseCategories, achievementHighlights, whyUs,
-  galleryItems, events, SHOW_SAMPLE_TAGS,
+  galleryItems, events, heroSlides, heroTeacher, heroAudio,
 } from '../data/siteData.js';
 import { usePageTitle, getEventDateParts } from '../hooks.js';
 import Reveal from '../components/Reveal.jsx';
@@ -11,6 +12,8 @@ import Placeholder from '../components/Placeholder.jsx';
 import SectionTitle from '../components/SectionTitle.jsx';
 import TestimonialSlider from '../components/TestimonialSlider.jsx';
 
+const SLIDE_MS = 1500;
+
 const particles = Array.from({ length: 24 }, (_, i) => ({
   left: (i * 37) % 100,
   size: 3 + ((i * 7) % 5),
@@ -18,18 +21,74 @@ const particles = Array.from({ length: 24 }, (_, i) => ({
   dur: 9 + ((i * 3) % 8),
 }));
 
+const useIsoLayoutEffect = typeof window !== 'undefined' ? useLayoutEffect : useEffect;
+
 export default function Home() {
   usePageTitle('');
   const upcoming = events.filter((e) => e.upcoming).sort((a, b) => a.date.localeCompare(b.date)).slice(0, 3);
+  const outletCtx = useOutletContext();
+  const setHeroIntro = outletCtx?.setHeroIntro;
+  const musicOn = Boolean(outletCtx?.musicOn);
+  const awaitingGesture = Boolean(outletCtx?.awaitingGesture);
+  const toggleMusic = outletCtx?.toggleMusic;
+
+  const [slideIdx, setSlideIdx] = useState(0);
+  const [settled, setSettled] = useState(() =>
+    typeof window !== 'undefined' && window.matchMedia?.('(prefers-reduced-motion: reduce)').matches
+  );
+
+  useIsoLayoutEffect(() => {
+    setHeroIntro?.(!settled);
+    return () => setHeroIntro?.(false);
+  }, [settled, setHeroIntro]);
+
+  // Advance through all hero slides once, then stop on the split teacher finale
+  useEffect(() => {
+    if (settled) return undefined;
+    const timer = setTimeout(() => {
+      if (slideIdx < heroSlides.length - 1) {
+        setSlideIdx((prev) => prev + 1);
+      } else {
+        setSettled(true);
+      }
+    }, SLIDE_MS);
+    return () => clearTimeout(timer);
+  }, [slideIdx, settled]);
+
+  const skipIntro = () => {
+    setSlideIdx(heroSlides.length - 1);
+    setSettled(true);
+  };
+
+  const replayIntro = () => {
+    setSlideIdx(0);
+    setSettled(false);
+  };
+
+  const activeSlide = heroSlides[slideIdx];
 
   return (
     <>
       {/* HERO */}
-      <section className="hero">
+      <section className={`hero ${settled ? 'is-settled' : 'is-playing'}`}>
         <div
           className="hero-bg"
           style={site.heroImage ? { backgroundImage: `url(${site.heroImage})` } : undefined}
         />
+
+        {/* Video-style animated image showcase layer */}
+        <div className={`hero-stage ${settled ? 'faded' : ''}`} aria-hidden={settled}>
+          {heroSlides.map((slide, idx) => (
+            <div
+              key={slide.src}
+              className={`hero-slide ${idx === slideIdx && !settled ? 'active' : ''} ${idx % 2 === 0 ? 'kb-a' : 'kb-b'}`}
+            >
+              <img src={slide.src} alt={slide.alt} />
+            </div>
+          ))}
+          <div className="hero-vignette" />
+        </div>
+
         <div className="hero-beam b1" />
         <div className="hero-beam b2" />
         {particles.map((p, i) => (
@@ -39,31 +98,103 @@ export default function Home() {
             style={{ left: `${p.left}%`, width: p.size, height: p.size, animationDelay: `${p.delay}s`, animationDuration: `${p.dur}s` }}
           />
         ))}
-        <div className="container hero-inner">
-          <div className="hero-logo">
-            <img src={site.logo} alt="Rock Rajesh Academy logo" />
+
+        <div className="container hero-container">
+          <div className="hero-left">
+            <div className="hero-brand">
+              <div className="hero-logo">
+                <span className="hero-logo-halo" aria-hidden="true" />
+                <span className="hero-logo-ring" aria-hidden="true" />
+                <div className="hero-logo-core">
+                  <img src={site.logo} alt="Rock Rajesh Academy logo" />
+                  <span className="hero-logo-sheen" aria-hidden="true" />
+                </div>
+              </div>
+
+              <h1 className="hero-title">
+                <span>Rock Rajesh</span>
+                <span className="sub">Academy</span>
+              </h1>
+            </div>
+
+            <p className="hero-tagline">
+              {site.tagline.map((t, i) => (
+                <span key={t}>
+                  {t}
+                  {i < site.tagline.length - 1 && <i>|</i>}
+                </span>
+              ))}
+            </p>
+
+            <p className="hero-sub">
+              A premium performing arts academy where passion meets discipline –
+              training dancers, musicians and actors for the grandest stages.
+            </p>
+
+            <div className="hero-cta">
+              <Link to="/register" className="btn btn-gold">Join the Academy <Icon name="arrow" size={18} /></Link>
+              <Link to="/courses/dance" className="btn btn-outline">Explore Courses</Link>
+            </div>
+
+            <div className="hero-controls">
+              <button
+                type="button"
+                data-music-toggle
+                className={`music-pill ${musicOn ? 'on' : ''}`}
+                onClick={toggleMusic}
+                aria-pressed={musicOn}
+              >
+                <Icon name={musicOn ? 'volume' : 'mute'} size={15} />
+                <span>
+                  {musicOn
+                    ? `${heroAudio.label}: Playing (Stop)`
+                    : awaitingGesture
+                      ? `Tap anywhere for ${heroAudio.label}`
+                      : `Play ${heroAudio.label}`}
+                </span>
+                {musicOn && (
+                  <span className="eq-bars" aria-hidden="true">
+                    <i />
+                    <i />
+                    <i />
+                  </span>
+                )}
+              </button>
+
+              {!settled ? (
+                <>
+                  <div className="slide-status" aria-live="polite">
+                    <span className="slide-count">{String(slideIdx + 1).padStart(2, '0')} / {heroSlides.length}</span>
+                    <span className="slide-caption">{activeSlide.caption}</span>
+                  </div>
+                  <button type="button" className="hero-ctrl-btn" onClick={skipIntro}>
+                    <Icon name="skip" size={14} /> Skip Intro
+                  </button>
+                </>
+              ) : (
+                <button type="button" className="hero-ctrl-btn" onClick={replayIntro}>
+                  <Icon name="replay" size={14} /> Replay Showcase
+                </button>
+              )}
+            </div>
           </div>
-          <h1 className="hero-title">
-            <span>Rock Rajesh</span>
-            <span className="sub">Academy</span>
-          </h1>
-          <p className="hero-tagline">
-            {site.tagline.map((t, i) => (
-              <span key={t}>
-                {t}
-                {i < site.tagline.length - 1 && <i>|</i>}
-              </span>
-            ))}
-          </p>
-          <p className="hero-sub">
-            A premium performing arts academy where passion meets discipline –
-            training dancers, musicians and actors for the grandest stages.
-          </p>
-          <div className="hero-cta">
-            <Link to="/register" className="btn btn-gold">Join the Academy <Icon name="arrow" size={18} /></Link>
-            <Link to="/courses/dance" className="btn btn-outline">Explore Courses</Link>
+
+          <div className={`hero-right ${settled ? 'visible' : ''}`} aria-hidden={!settled}>
+            <div className="hero-teacher-frame">
+              <div className="hero-teacher-glow" aria-hidden="true" />
+              <img
+                src={heroTeacher.src}
+                alt={heroTeacher.alt}
+                className="hero-teacher-img"
+              />
+              <div className="hero-teacher-badge">
+                <span className="teacher-role">{heroTeacher.role}</span>
+                <strong>{heroTeacher.name}</strong>
+              </div>
+            </div>
           </div>
         </div>
+
         <button type="button" className="scroll-cue" aria-label="Scroll down" onClick={() => { const el = document.getElementById('stats'); if (el) el.scrollIntoView({ behavior: 'smooth' }); }}><Icon name="chevron" size={22} /></button>
       </section>
 

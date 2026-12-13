@@ -7,6 +7,7 @@ import Courses from './pages/Courses.jsx';
 import Branches from './pages/Branches.jsx';
 import Register from './pages/Register.jsx';
 import Login from './pages/Login.jsx';
+import Dashboard from './pages/Dashboard.jsx';
 import Achievements from './pages/Achievements.jsx';
 import Gallery from './pages/Gallery.jsx';
 import Events from './pages/Events.jsx';
@@ -28,6 +29,7 @@ export default function App() {
         <Route path="branches" element={<Branches />} />
         <Route path="register" element={<Register />} />
         <Route path="login" element={<Login />} />
+        <Route path="portal" element={<Dashboard />} />
         <Route path="achievements" element={<Achievements />} />
         <Route path="gallery" element={<Gallery />} />
         <Route path="events" element={<Events />} />

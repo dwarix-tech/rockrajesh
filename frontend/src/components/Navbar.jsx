@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { Link, NavLink, useLocation } from 'react-router-dom';
 import { site, tickerUpdates } from '../data/siteData.js';
+import { getToken } from '../api/client.js';
 import Icon from './Icon.jsx';
 
 const NAV = [
@@ -29,12 +30,19 @@ const NAV = [
   { label: 'Contact', to: '/contact' },
 ];
 
-export default function Navbar() {
+export default function Navbar({ introActive = false }) {
   const [open, setOpen] = useState(false);
   const [scrolled, setScrolled] = useState(false);
+  const [loggedIn, setLoggedIn] = useState(false);
   const { pathname } = useLocation();
 
-  useEffect(() => setOpen(false), [pathname]);
+  useEffect(() => {
+    setOpen(false);
+    setLoggedIn(Boolean(getToken()));
+  }, [pathname]);
+  useEffect(() => {
+    if (introActive) setOpen(false);
+  }, [introActive]);
 
   useEffect(() => {
     const onScroll = () => setScrolled(window.scrollY > 24);
@@ -52,7 +60,7 @@ export default function Navbar() {
 
   return (
     <>
-    <header className={`nav ${scrolled ? 'scrolled' : ''}`}>
+    <header className={`nav ${scrolled ? 'scrolled' : ''} ${introActive ? 'intro-only' : ''}`}>
       <div className="topbar">
         <div className="container nav-container topbar-inner">
           <div className="topbar-left">
@@ -132,8 +140,8 @@ export default function Navbar() {
         </nav>
 
         <div className="nav-cta">
-          <Link to="/login" className="btn btn-outline btn-sm">
-            <Icon name="lock" size={15} /> Login
+          <Link to={loggedIn ? '/portal' : '/login'} className="btn btn-outline btn-sm">
+            <Icon name="lock" size={15} /> {loggedIn ? 'Portal' : 'Login'}
           </Link>
           <Link to="/register" className="btn btn-gold btn-sm">
             Enroll Now
@@ -195,7 +203,9 @@ export default function Navbar() {
         )
       )}
       <div className="drawer-cta">
-        <Link to="/login" className="btn btn-outline">Student Login</Link>
+        <Link to={loggedIn ? '/portal' : '/login'} className="btn btn-outline">
+          {loggedIn ? 'Open Portal' : 'Student Login'}
+        </Link>
         <Link to="/register" className="btn btn-gold">Enroll Now</Link>
       </div>
     </div>

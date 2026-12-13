@@ -1,6 +1,7 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import { branches, courseCategories } from '../data/siteData.js';
+import { apiFetch, apiUrl } from '../api/client.js';
 import { usePageTitle } from '../hooks.js';
 import PageHero from '../components/PageHero.jsx';
 import Icon from '../components/Icon.jsx';
@@ -33,21 +34,38 @@ export default function Register() {
     course: params.get('course') || '',
   });
   const [photo, setPhoto] = useState(null);
+  const [photoFile, setPhotoFile] = useState(null);
   const [errors, setErrors] = useState({});
+  const [submitError, setSubmitError] = useState('');
+  const [submitting, setSubmitting] = useState(false);
   const [done, setDone] = useState(null);
+
+  useEffect(() => {
+    const branchParam = params.get('branch') || '';
+    const courseParam = params.get('course') || '';
+    if (branchParam || courseParam) {
+      setForm((f) => ({
+        ...f,
+        branch: branchParam || f.branch,
+        course: courseParam || f.course,
+      }));
+    }
+  }, [params]);
 
   const set = (k) => (e) => setForm((f) => ({ ...f, [k]: e.target.value }));
 
   const onPhoto = (e) => {
     const file = e.target.files && e.target.files[0];
     if (!file) return;
+    setPhotoFile(file);
     const reader = new FileReader();
     reader.onload = () => setPhoto(reader.result);
     reader.readAsDataURL(file);
   };
 
-  const submit = (e) => {
+  const submit = async (e) => {
     e.preventDefault();
+    setSubmitError('');
     const err = {};
     if (!form.fullName.trim()) err.fullName = 'Please enter the student’s full name';
     if (!form.dob) err.dob = 'Date of birth is required';
@@ -58,12 +76,43 @@ export default function Register() {
     if (!form.course) err.course = 'Please select a course';
     setErrors(err);
     if (Object.keys(err).length) return;
-    const ref = `RRA-${new Date().getFullYear()}-${String(Math.floor(Math.random() * 9000) + 1000)}`;
-    setDone({ ref, name: form.fullName, branch: branches.find((b) => b.id === form.branch)?.name, course: form.course });
-    window.scrollTo({ top: 0, behavior: 'smooth' });
+
+    setSubmitting(true);
+    try {
+      const payload = new FormData();
+      Object.entries(form).forEach(([k, v]) => {
+        if (v) payload.append(k, v);
+      });
+      if (photoFile) {
+        payload.append('photo', photoFile);
+      }
+
+      const data = await apiFetch('/api/admissions', { method: 'POST', body: payload });
+      const adm = data.admission;
+      setDone({
+        ref: adm.refNo,
+        name: adm.fullName,
+        branch: adm.branchName,
+        course: adm.course,
+        photoUrl: adm.photoUrl ? apiUrl(adm.photoUrl) : null,
+      });
+      window.scrollTo({ top: 0, behavior: 'smooth' });
+    } catch (error) {
+      if (error.fields) setErrors(error.fields);
+      setSubmitError(error.message || 'Unable to submit registration');
+    } finally {
+      setSubmitting(false);
+    }
   };
 
-  const reset = () => { setForm(empty); setPhoto(null); setDone(null); setErrors({}); };
+  const reset = () => {
+    setForm(empty);
+    setPhoto(null);
+    setPhotoFile(null);
+    setDone(null);
+    setErrors({});
+    setSubmitError('');
+  };
 
   return (
     <>
@@ -76,8 +125,8 @@ export default function Register() {
               <h2>Application Received!</h2>
               <p>Thank you, <strong>{done.name}</strong>. Your registration request for <strong>{done.course}</strong> at <strong>{done.branch}</strong> branch has been noted.</p>
               <div className="ref-box">Reference No: <strong>{done.ref}</strong></div>
-              <p className="muted">Demo only – this form is not yet connected to a database. Student IDs and admissions will be handled by the backend in the next phase.</p>
-              <button className="btn btn-gold" onClick={reset}>Register Another Student</button>
+              <p className="muted">Your application has been saved with our admissions desk. Keep your Reference No for portal tracking and branch confirmation.</p>
+              <button type="button" className="btn btn-gold" onClick={reset}>Register Another Student</button>
             </div>
           ) : (
             <form className="form card pad" onSubmit={submit} noValidate>
@@ -160,7 +209,10 @@ export default function Register() {
                 </Field>
               </div>
 
-              <button type="submit" className="btn btn-gold btn-block">Submit Registration</button>
+              {submitError && <div className="err-box">{submitError}</div>}
+              <button type="submit" className="btn btn-gold btn-block" disabled={submitting}>
+                {submitting ? 'Submitting Registration...' : 'Submit Registration'}
+              </button>
               <p className="form-note">By submitting, you agree to be contacted by the academy regarding admission.</p>
             </form>
           )}

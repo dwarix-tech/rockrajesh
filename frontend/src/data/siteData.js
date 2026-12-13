@@ -26,6 +26,17 @@ import stageActingImg from '../../images/stage acting.jpg';
 import cameraActingImg from '../../images/Camera & Film Acting.jpg';
 import voiceExpressionImg from '../../images/Voice & Expression.jpg';
 import kidsDramaImg from '../../images/Kids Creative Drama.jpg';
+import hero01Img from '../../images/hero/hero-01-mythology-dance.jpg';
+import hero02Img from '../../images/hero/hero-02-stage-ensemble.jpg';
+import hero03Img from '../../images/hero/hero-03-stage-felicitation.jpg';
+import hero04Img from '../../images/hero/hero-04-studio-classical.jpg';
+import hero05Img from '../../images/hero/hero-05-nataraja-dancers.jpg';
+import hero06Img from '../../images/hero/hero-06-garland-group.jpg';
+import hero07Img from '../../images/hero/hero-07-state-winners.jpg';
+import hero08Img from '../../images/hero/hero-08-trophy-awards.jpg';
+import hero09Img from '../../images/hero/hero-09-young-achiever.jpg';
+import hero10Img from '../../images/hero/hero-10-temple-dancers.jpg';
+import heroTeacherImg from '../../images/hero/hero-11-founder-rock-rajesh.jpg';
 
 export const site = {
   name: 'Rock Rajesh Academy',
@@ -39,6 +50,32 @@ export const site = {
   whatsapp: '919063030366',
   address: 'Head office address to be updated',
   social: { instagram: 'https://www.instagram.com/rock_rajesh_academy/', youtube: 'https://www.youtube.com/@RockRajeshAcademy', facebook: 'https://www.facebook.com/' },
+};
+
+export const heroSlides = [
+  { src: hero01Img, caption: 'Mythological & Classical Stage Production', alt: 'Students dressed in classical and mythological costumes on stage' },
+  { src: hero02Img, caption: 'Annual Cultural Showcase Ensemble', alt: 'Classical dancers and faculty ensemble on stage' },
+  { src: hero03Img, caption: 'Stage Honours & Felicitation', alt: 'Academy students and guests receiving honours on stage' },
+  { src: hero04Img, caption: 'Studio Classical Training', alt: 'Founder Rock Rajesh with classical dance students in studio' },
+  { src: hero05Img, caption: 'Nataraja Grace & Tradition', alt: 'Four classical dancers performing with Nataraja backdrop' },
+  { src: hero06Img, caption: 'Celebrating Student Dedication', alt: 'Rock Rajesh Dance Master with students in studio' },
+  { src: hero07Img, caption: 'State-Level Trophy Winners', alt: 'Academy students holding trophies at state-level competition' },
+  { src: hero08Img, caption: '2026 State Dance Awards', alt: 'Students receiving 2026 state-level dance awards and certificates' },
+  { src: hero09Img, caption: 'Rising Young Stars', alt: 'Young classical dancer honoured with state competition trophy' },
+  { src: hero10Img, caption: 'Sacred Temple Performances', alt: 'Classical dancers performing in front of golden temple sculpture' },
+];
+
+export const heroTeacher = {
+  src: heroTeacherImg,
+  name: 'Rock Rajesh Dance Master',
+  role: 'Founder & Director',
+  alt: 'Rock Rajesh Dance Master addressing the audience on stage',
+};
+
+export const heroAudio = {
+  src: '/media/background-music.mp3',
+  label: 'Academy Music',
+  volume: 0.7,
 };
 
 export const tickerUpdates = [

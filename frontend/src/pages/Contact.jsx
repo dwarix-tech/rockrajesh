@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import { branches, site } from '../data/siteData.js';
+import { apiFetch } from '../api/client.js';
 import { usePageTitle } from '../hooks.js';
 import PageHero from '../components/PageHero.jsx';
 import Reveal from '../components/Reveal.jsx';
@@ -10,11 +11,22 @@ export default function Contact() {
   usePageTitle('Contact Us');
   const [form, setForm] = useState({ name: '', phone: '', branch: '', message: '' });
   const [sent, setSent] = useState(false);
+  const [submitting, setSubmitting] = useState(false);
+  const [error, setError] = useState('');
   const set = (k) => (e) => setForm((f) => ({ ...f, [k]: e.target.value }));
 
-  const submit = (e) => {
+  const submit = async (e) => {
     e.preventDefault();
-    setSent(true);
+    setError('');
+    setSubmitting(true);
+    try {
+      await apiFetch('/api/enquiries', { method: 'POST', body: form });
+      setSent(true);
+    } catch (err) {
+      setError(err.message || 'Unable to send message');
+    } finally {
+      setSubmitting(false);
+    }
   };
 
   return (
@@ -57,9 +69,8 @@ export default function Contact() {
               <div className="success-box card">
                 <span className="success-icon"><Icon name="check" size={34} /></span>
                 <h2>Message Sent</h2>
-                <p>Thank you, {form.name || 'friend'}! We will get back to you shortly.</p>
-                <p className="muted">Demo only – the form is not yet connected to email or a database.</p>
-                <button className="btn btn-outline" onClick={() => { setSent(false); setForm({ name: '', phone: '', branch: '', message: '' }); }}>Send Another</button>
+                <p>Thank you, {form.name || 'friend'}! Your message has been received and our team will contact you shortly.</p>
+                <button type="button" className="btn btn-outline" onClick={() => { setSent(false); setForm({ name: '', phone: '', branch: '', message: '' }); }}>Send Another</button>
               </div>
             ) : (
               <form className="form card pad" onSubmit={submit}>
@@ -74,7 +85,10 @@ export default function Contact() {
                   </select>
                 </div>
                 <div className="field"><label htmlFor="cm">Message</label><textarea id="cm" rows={4} required value={form.message} onChange={set('message')} /></div>
-                <button className="btn btn-gold btn-block" type="submit">Send Message</button>
+                {error && <div className="err-box">{error}</div>}
+                <button className="btn btn-gold btn-block" type="submit" disabled={submitting}>
+                  {submitting ? 'Sending...' : 'Send Message'}
+                </button>
               </form>
             )}
           </Reveal>
