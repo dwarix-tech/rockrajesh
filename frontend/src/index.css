@@ -1564,8 +1564,13 @@ textarea {
   align-items: center;
 }
 
+.split > * {
+  min-width: 0;
+}
+
 .split-media {
   position: relative;
+  width: 100%;
 }
 
 .split-media .ph,
@@ -1589,6 +1594,7 @@ textarea {
   position: relative;
   width: 100%;
   height: 100%;
+  aspect-ratio: 4 / 5;
 }
 
 .about-slide-img {
@@ -3362,6 +3368,7 @@ textarea {
   }
 
   .split-media {
+    width: 100%;
     max-width: 520px;
     margin-inline: auto;
   }

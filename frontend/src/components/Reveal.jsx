@@ -18,7 +18,7 @@ export default function Reveal({ children, delay = 0, as: Tag = 'div', className
           io.disconnect();
         }
       },
-      { threshold: 0.12 }
+      { threshold: 0.04 }
     );
     io.observe(el);
     return () => io.disconnect();
