@@ -1,5 +1,5 @@
 import { Link } from 'react-router-dom';
-import { branches } from '../data/siteData.js';
+import { branches, pageCovers } from '../data/siteData.js';
 import { usePageTitle } from '../hooks.js';
 import PageHero from '../components/PageHero.jsx';
 import Reveal from '../components/Reveal.jsx';
@@ -10,7 +10,7 @@ export default function Branches() {
   usePageTitle('Branches');
   return (
     <>
-      <PageHero eyebrow="Find us" title="Our Branches" sub="Five training centres, one standard of excellence. More branches coming soon." crumb="Branches" />
+      <PageHero eyebrow="Find us" title="Our Branches" sub="Five training centres, one standard of excellence. More branches coming soon." crumb="Branches" image={pageCovers.branches} />
 
       <section className="section">
         <div className="container grid g3">
@@ -19,7 +19,7 @@ export default function Branches() {
             return (
             <Reveal delay={(i % 3) * 100} key={b.id}>
               <article className={`branch-card card ${b.highlight || ''}`}>
-                <Placeholder icon="pin" label={`${b.name} branch photo`} ratio="16 / 9" rounded={false} />
+                <Placeholder src={b.image} alt={`${b.name} branch`} icon="pin" label={`${b.name} branch photo`} ratio="16 / 9" rounded={false} />
                 <div className="branch-body">
                   <div className="branch-head-row">
                     <h3>{b.name}</h3>

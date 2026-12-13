@@ -439,9 +439,11 @@ export function createClassicalPlayer(audioSrc, targetVolume = 0.65) {
   };
 
   let startingPromise = null;
+  let disposed = false;
+  let opId = 0;
 
   const ensureAudioEl = () => {
-    if (!audioSrc) return null;
+    if (!audioSrc || disposed) return null;
     if (!audioEl) {
       audioEl = new Audio(audioSrc);
       audioEl.loop = true;
@@ -451,12 +453,8 @@ export function createClassicalPlayer(audioSrc, targetVolume = 0.65) {
     return audioEl;
   };
 
-  // Preload configured MP3 right away so it starts instantly
-  if (typeof window !== 'undefined' && audioSrc) {
-    ensureAudioEl();
-  }
-
-  const startSynth = async (fromGesture = false) => {
+  const startSynth = async (fromGesture = false, myOp = opId) => {
+    if (disposed || myOp !== opId) return false;
     const AudioCtx = window.AudioContext || window.webkitAudioContext;
     if (!AudioCtx) return false;
     if (!ctx) ctx = new AudioCtx();
@@ -471,6 +469,11 @@ export function createClassicalPlayer(audioSrc, targetVolume = 0.65) {
       } catch {
         return false;
       }
+    }
+
+    if (disposed || myOp !== opId) {
+      stopSynth(disposed);
+      return false;
     }
 
     if (ctx.state !== 'running') {
@@ -489,28 +492,32 @@ export function createClassicalPlayer(audioSrc, targetVolume = 0.65) {
   };
 
   const start = async ({ fromGesture = false } = {}) => {
+    if (disposed) return false;
     if (playing) return true;
     if (startingPromise) return startingPromise;
+
+    const myOp = ++opId;
 
     startingPromise = (async () => {
       if (audioSrc) {
         try {
           const el = ensureAudioEl();
+          if (!el || disposed || myOp !== opId) return false;
           el.volume = targetVolume;
           await el.play();
-          playing = true;
-          return true;
-        } catch (err) {
-          // If blocked by browser autoplay policy, wait for user gesture rather than playing fallback synth
-          if (err && err.name === 'NotAllowedError') {
+          if (disposed || myOp !== opId) {
+            try { el.pause(); } catch {}
             return false;
           }
-          // Only fall back if the audio file itself failed to load/decode
+          playing = true;
+          return true;
+        } catch {
+          return false;
         }
       }
 
       try {
-        return await startSynth(fromGesture);
+        return await startSynth(fromGesture, myOp);
       } catch {
         playing = false;
         return false;
@@ -525,6 +532,7 @@ export function createClassicalPlayer(audioSrc, targetVolume = 0.65) {
   };
 
   const stop = () => {
+    opId += 1;
     playing = false;
     if (audioEl) {
       try {
@@ -535,12 +543,15 @@ export function createClassicalPlayer(audioSrc, targetVolume = 0.65) {
   };
 
   const dispose = () => {
+    disposed = true;
+    opId += 1;
     playing = false;
     if (audioEl) {
       try {
         audioEl.pause();
+        audioEl.removeAttribute('src');
+        audioEl.load();
       } catch {}
-      audioEl.src = '';
       audioEl = null;
     }
     stopSynth(true);

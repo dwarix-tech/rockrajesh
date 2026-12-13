@@ -1,4 +1,4 @@
-import { faculty } from '../data/siteData.js';
+import { faculty, pageCovers } from '../data/siteData.js';
 import { usePageTitle } from '../hooks.js';
 import PageHero from '../components/PageHero.jsx';
 import Reveal from '../components/Reveal.jsx';
@@ -9,7 +9,7 @@ export default function Faculty() {
   usePageTitle('Masters & Faculty');
   return (
     <>
-      <PageHero eyebrow="Our teachers" title="Masters & Faculty" sub="Experienced masters who inspire, correct and celebrate every student." crumb="Masters & Faculty" />
+      <PageHero eyebrow="Our teachers" title="Masters & Faculty" sub="Experienced masters who inspire, correct and celebrate every student." crumb="Masters & Faculty" image={pageCovers.faculty} />
       <section className="section">
         <div className="container grid g4">
           {faculty.map((f, i) => (

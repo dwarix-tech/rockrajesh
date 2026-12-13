@@ -2,13 +2,14 @@ import { useEffect, useLayoutEffect, useState } from 'react';
 import { Link, useOutletContext } from 'react-router-dom';
 import {
   site, stats, courseCategories, achievementHighlights, whyUs,
-  galleryItems, events, heroSlides, heroTeacher, heroAudio,
+  galleryItems, events, heroSlides, heroTeacher, heroAudio, aboutSliderImages,
 } from '../data/siteData.js';
 import { usePageTitle, getEventDateParts } from '../hooks.js';
 import Reveal from '../components/Reveal.jsx';
 import CountUp from '../components/CountUp.jsx';
 import Icon from '../components/Icon.jsx';
 import Placeholder from '../components/Placeholder.jsx';
+import AboutMediaSlider from '../components/AboutMediaSlider.jsx';
 import SectionTitle from '../components/SectionTitle.jsx';
 import TestimonialSlider from '../components/TestimonialSlider.jsx';
 
@@ -222,7 +223,7 @@ export default function Home() {
             {Object.entries(courseCategories).map(([key, c], i) => (
               <Reveal delay={i * 120} key={key}>
                 <Link to={`/courses/${key}`} className="disc-card card">
-                  <Placeholder src={c.image} alt={c.eyebrow} icon={c.icon} label={`${c.eyebrow} – photo coming soon`} ratio="4 / 3" rounded={false} />
+                  <Placeholder src={c.homeImage || c.image} alt={c.eyebrow} icon={c.icon} label={`${c.eyebrow} – photo coming soon`} ratio="4 / 3" rounded={false} />
                   <div className="disc-body">
                     <span className="disc-icon"><Icon name={c.icon} size={24} /></span>
                     <h3>{c.eyebrow}</h3>
@@ -240,7 +241,7 @@ export default function Home() {
       <section className="section section-alt">
         <div className="container split">
           <Reveal className="split-media">
-            <Placeholder icon="dance" label="Founder / student performance photo" ratio="4 / 5" />
+            <AboutMediaSlider items={aboutSliderImages} />
             <div className="media-badge"><strong>5</strong><span>Branches</span></div>
           </Reveal>
           <Reveal delay={150}>

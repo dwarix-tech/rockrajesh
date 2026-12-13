@@ -1,5 +1,5 @@
 import { Link } from 'react-router-dom';
-import { site, whyUs } from '../data/siteData.js';
+import { site, whyUs, pageCovers, aboutGroupPhoto } from '../data/siteData.js';
 import { usePageTitle } from '../hooks.js';
 import PageHero from '../components/PageHero.jsx';
 import Reveal from '../components/Reveal.jsx';
@@ -26,12 +26,18 @@ export default function About() {
   usePageTitle('About Academy');
   return (
     <>
-      <PageHero eyebrow="About us" title="About the Academy" sub="Dance. Music. Acting. One home for performing artists." crumb="About Academy" />
+      <PageHero eyebrow="About us" title="About the Academy" sub="Dance. Music. Acting. One home for performing artists." crumb="About Academy" image={pageCovers.about} />
 
       <section className="section">
         <div className="container split">
           <Reveal className="split-media">
-            <Placeholder icon="dance" label="Academy / group photo" ratio="4 / 3" />
+            <Placeholder
+              src={aboutGroupPhoto}
+              alt="Rock Rajesh Academy students, masters and guests on stage"
+              icon="dance"
+              label="Academy / group photo"
+              ratio="20 / 9"
+            />
           </Reveal>
           <Reveal delay={150}>
             <span className="eyebrow">Our story</span>
@@ -45,9 +51,6 @@ export default function About() {
             <p>
               Our classes balance tradition with modern stagecraft. Students learn the
               fundamentals, perform regularly and compete at state level and beyond.
-            </p>
-            <p className="muted">
-              <SampleTag /> This text is placeholder copy and will be replaced with the academy’s own story.
             </p>
           </Reveal>
         </div>

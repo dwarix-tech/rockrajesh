@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { branches, site } from '../data/siteData.js';
+import { branches, site, pageCovers } from '../data/siteData.js';
 import { apiFetch } from '../api/client.js';
 import { usePageTitle } from '../hooks.js';
 import PageHero from '../components/PageHero.jsx';
@@ -31,7 +31,7 @@ export default function Contact() {
 
   return (
     <>
-      <PageHero eyebrow="Get in touch" title="Contact Us" sub="Questions about admission, batches or fees? We’d love to hear from you." crumb="Contact" />
+      <PageHero eyebrow="Get in touch" title="Contact Us" sub="Questions about admission, batches or fees? We’d love to hear from you." crumb="Contact" image={pageCovers.contact} />
       <section className="section">
         <div className="container grid g2 contact-grid">
           <Reveal>

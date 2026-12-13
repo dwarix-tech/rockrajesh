@@ -1,4 +1,4 @@
-import { useEffect } from 'react';
+import { useEffect, useRef } from 'react';
 
 export function usePageTitle(title) {
   useEffect(() => {
@@ -6,6 +6,31 @@ export function usePageTitle(title) {
       ? `${title} | Rock Rajesh Academy`
       : 'Rock Rajesh Academy | Dance • Music • Acting';
   }, [title]);
+}
+
+export function useSwipe(onNext, onPrev, threshold = 42) {
+  const startRef = useRef(null);
+
+  return {
+    onTouchStart: (e) => {
+      const t = e.touches?.[0];
+      if (!t) return;
+      startRef.current = { x: t.clientX, y: t.clientY };
+    },
+    onTouchEnd: (e) => {
+      if (!startRef.current) return;
+      const t = e.changedTouches?.[0];
+      const start = startRef.current;
+      startRef.current = null;
+      if (!t) return;
+      const dx = t.clientX - start.x;
+      const dy = t.clientY - start.y;
+      if (Math.abs(dx) >= threshold && Math.abs(dx) > Math.abs(dy) * 1.15) {
+        if (dx < 0) onNext?.();
+        else onPrev?.();
+      }
+    },
+  };
 }
 
 export function formatDate(iso, opts) {

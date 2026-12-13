@@ -1,4 +1,4 @@
-import { achievementHighlights, achievementRecords, studentAchievements, certificates } from '../data/siteData.js';
+import { achievementHighlights, achievementRecords, studentAchievements, certificates, pageCovers } from '../data/siteData.js';
 import { usePageTitle } from '../hooks.js';
 import PageHero from '../components/PageHero.jsx';
 import Reveal from '../components/Reveal.jsx';
@@ -11,7 +11,7 @@ export default function Achievements() {
   usePageTitle('Achievements');
   return (
     <>
-      <PageHero eyebrow="Our pride" title="Achievements" sub="State-level wins, a hat-trick of trophies and records across South India." />
+      <PageHero eyebrow="Our pride" title="Achievements" sub="State-level wins, a hat-trick of trophies and records across South India." image={pageCovers.achievements} />
 
       <section className="section achieve-band">
         <div className="container">

@@ -35,14 +35,30 @@ export default function Navbar({ introActive = false }) {
   const [scrolled, setScrolled] = useState(false);
   const [loggedIn, setLoggedIn] = useState(false);
   const { pathname } = useLocation();
+  const [expandedGroup, setExpandedGroup] = useState(() => {
+    const match = NAV.find((item) => item.children?.some((c) => pathname.startsWith(c.to)));
+    return match ? match.label : 'About';
+  });
 
   useEffect(() => {
     setOpen(false);
     setLoggedIn(Boolean(getToken()));
+    const match = NAV.find((item) => item.children?.some((c) => pathname.startsWith(c.to)));
+    if (match) setExpandedGroup(match.label);
   }, [pathname]);
+
   useEffect(() => {
     if (introActive) setOpen(false);
   }, [introActive]);
+
+  useEffect(() => {
+    if (!open) return undefined;
+    const onKey = (e) => {
+      if (e.key === 'Escape') setOpen(false);
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [open]);
 
   useEffect(() => {
     const onScroll = () => setScrolled(window.scrollY > 24);
@@ -185,30 +201,74 @@ export default function Navbar({ introActive = false }) {
         </div>
       )}
     </header>
-      <div className={`drawer ${open ? 'open' : ''}`}>
-      {NAV.map((item) =>
-        item.children ? (
-          <div className="drawer-group" key={item.label}>
-            <span className="drawer-label">{item.label}</span>
-            {item.children.map((c) => (
-              <NavLink key={c.to} to={c.to}>
-                {c.label}
-              </NavLink>
-            ))}
-          </div>
-        ) : (
-          <NavLink key={item.to} to={item.to} end={item.to === '/'}>
-            {item.label}
-          </NavLink>
-        )
+      {open && (
+        <div
+          className="drawer-backdrop"
+          aria-hidden="true"
+          onClick={() => setOpen(false)}
+        />
       )}
-      <div className="drawer-cta">
-        <Link to={loggedIn ? '/portal' : '/login'} className="btn btn-outline">
-          {loggedIn ? 'Open Portal' : 'Student Login'}
-        </Link>
-        <Link to="/register" className="btn btn-gold">Enroll Now</Link>
+      <div
+        className={`drawer ${open ? 'open' : ''}`}
+        role="dialog"
+        aria-modal="true"
+        aria-label="Mobile navigation"
+        aria-hidden={!open}
+      >
+        <div className="drawer-head">
+          <Link to="/" className="brand" onClick={() => setOpen(false)}>
+            <img src={site.logo} alt="" className="brand-logo drawer-logo" />
+            <span className="brand-text">
+              <strong>Rock Rajesh</strong>
+              <small>Academy</small>
+            </span>
+          </Link>
+          <button
+            type="button"
+            className="drawer-close"
+            onClick={() => setOpen(false)}
+            aria-label="Close navigation menu"
+          >
+            <Icon name="close" size={22} />
+          </button>
+        </div>
+
+        <nav className="drawer-nav" aria-label="Mobile menu">
+          {NAV.map((item) =>
+            item.children ? (
+              <div className={`drawer-group ${expandedGroup === item.label ? 'open' : ''}`} key={item.label}>
+                <button
+                  type="button"
+                  className="drawer-label-btn"
+                  aria-expanded={expandedGroup === item.label}
+                  onClick={() => setExpandedGroup((g) => (g === item.label ? null : item.label))}
+                >
+                  <span>{item.label}</span>
+                  <Icon name="chevron" size={16} />
+                </button>
+                <div className="drawer-sub">
+                  {item.children.map((c) => (
+                    <NavLink key={c.to} to={c.to} tabIndex={open ? undefined : -1}>
+                      {c.label}
+                    </NavLink>
+                  ))}
+                </div>
+              </div>
+            ) : (
+              <NavLink key={item.to} to={item.to} end={item.to === '/'} tabIndex={open ? undefined : -1}>
+                {item.label}
+              </NavLink>
+            )
+          )}
+        </nav>
+
+        <div className="drawer-cta">
+          <Link to={loggedIn ? '/portal' : '/login'} className="btn btn-outline" tabIndex={open ? undefined : -1}>
+            {loggedIn ? 'Open Portal' : 'Student Login'}
+          </Link>
+          <Link to="/register" className="btn btn-gold" tabIndex={open ? undefined : -1}>Enroll Now</Link>
+        </div>
       </div>
-    </div>
     </>
   );
 }

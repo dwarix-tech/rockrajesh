@@ -11,9 +11,6 @@
 
 export const SHOW_SAMPLE_TAGS = true;
 
-import danceImg from '../../images/dance.jpg';
-import musicImg from '../../images/music.jpg';
-import actingImg from '../../images/acting.jpg';
 import bharatanatyamImg from '../../images/bharatanatyam.jpg';
 import kuchipudiImg from '../../images/kuchipudi.jpg';
 import folkDanceImg from '../../images/folk dance.jpg';
@@ -37,6 +34,44 @@ import hero08Img from '../../images/hero/hero-08-trophy-awards.jpg';
 import hero09Img from '../../images/hero/hero-09-young-achiever.jpg';
 import hero10Img from '../../images/hero/hero-10-temple-dancers.jpg';
 import heroTeacherImg from '../../images/hero/hero-11-founder-rock-rajesh.jpg';
+import founderPerfImg from '../../images/performances/founder-rock-rajesh.jpg';
+import perf01Img from '../../images/performances/perf-01-temple-dancer.jpg';
+import perf02Img from '../../images/performances/perf-02-stage-award.jpg';
+import perf03Img from '../../images/performances/perf-03-classical-duo.jpg';
+import perf04Img from '../../images/performances/perf-04-founder-kuchipudi-student.jpg';
+import perf05Img from '../../images/performances/perf-05-founder-kali-costume.jpg';
+import perf06Img from '../../images/performances/perf-06-krishna-gopikas.jpg';
+import perf07Img from '../../images/performances/perf-07-founder-narayana-student.jpg';
+import perf08Img from '../../images/performances/perf-08-solo-classical-pose.jpg';
+import perf09Img from '../../images/performances/perf-09-founder-blessing-student.jpg';
+import bhimadoluImg from '../../images/branches/bhimadolu.jpg';
+import dwarakaTirumalaImg from '../../images/branches/dwaraka-tirumala.jpg';
+import narayanapuramImg from '../../images/branches/narayanapuram.jpg';
+import gundugolunuImg from '../../images/branches/gundugolunu.jpg';
+import pullaImg from '../../images/branches/pulla.jpg';
+import galKarateImg from '../../images/gallery/karate-certificate.jpg';
+import galFamilyEveningImg from '../../images/gallery/academy-family-evening.jpg';
+import galPosterLaunchImg from '../../images/gallery/poster-launch-stage.jpg';
+import galKalakendramDancersImg from '../../images/gallery/kalakendram-dancers-guest.jpg';
+import galKalakendramGroupImg from '../../images/gallery/kalakendram-group-honour.jpg';
+import galKuchipudiFiveImg from '../../images/gallery/kuchipudi-five-dancers.jpg';
+import galFounderTurbanImg from '../../images/gallery/founder-turban-felicitation.jpg';
+import galPressImg from '../../images/gallery/press-coverage-kalakendram.jpg';
+import galFounderMementoImg from '../../images/gallery/founder-memento-honour.jpg';
+import galNarasimhaImg from '../../images/gallery/narasimha-stage-acting.jpg';
+import galKaliActingImg from '../../images/gallery/kali-stage-acting.jpg';
+import galStudentShawl1Img from '../../images/gallery/student-shawl-honour-1.jpg';
+import galStudentShawl2Img from '../../images/gallery/student-shawl-honour-2.jpg';
+import galAwardShawlGroupImg from '../../images/gallery/award-shawl-group.jpg';
+import galAwardGoldenShawlImg from '../../images/gallery/award-golden-shawl.jpg';
+import galStageFelicitationWideImg from '../../images/gallery/stage-felicitation-wide.jpg';
+import galStageHonourMicImg from '../../images/gallery/stage-honour-mic.jpg';
+import galAwardStageCloseupImg from '../../images/gallery/award-stage-closeup.jpg';
+import galFounderTwoDancersImg from '../../images/gallery/founder-two-dancers.jpg';
+import galStageTrophyCanopyImg from '../../images/gallery/stage-trophy-canopy.jpg';
+import galKarateCertificateGroupImg from '../../images/gallery/karate-certificate-group.jpg';
+import galKarateBeltCeremonyImg from '../../images/gallery/karate-belt-ceremony.jpg';
+import galKarateClassTrainingImg from '../../images/gallery/karate-class-training.jpg';
 
 export const site = {
   name: 'Rock Rajesh Academy',
@@ -72,11 +107,42 @@ export const heroTeacher = {
   alt: 'Rock Rajesh Dance Master addressing the audience on stage',
 };
 
+export const aboutGroupPhoto = hero02Img;
+
 export const heroAudio = {
   src: '/media/background-music.mp3',
   label: 'Academy Music',
   volume: 0.7,
 };
+
+export const pageCovers = {
+  about: hero04Img,
+  founder: heroTeacherImg,
+  faculty: hero06Img,
+  testimonials: galStageHonourMicImg,
+  branches: galFamilyEveningImg,
+  achievements: hero07Img,
+  gallery: galStageTrophyCanopyImg,
+  events: galStageFelicitationWideImg,
+  register: hero01Img,
+  contact: galAwardShawlGroupImg,
+  portal: hero08Img,
+};
+
+// Founder photo first, followed by all performance & student photos for the Home About slider
+// (All photos are also saved in images/hero/ and images/performances/ for the Gallery section)
+export const aboutSliderImages = [
+  { src: founderPerfImg, caption: 'Rock Rajesh Dance Master · Founder & Director', alt: 'Founder Rock Rajesh Dance Master on stage' },
+  { src: perf01Img, caption: 'Temple Classical Dance Showcase', alt: 'Student in classical Kuchipudi attire at Nataraja temple' },
+  { src: perf02Img, caption: 'Stage Honours & Awards', alt: 'Student receiving award on stage' },
+  { src: perf03Img, caption: 'Classical Dance Duet', alt: 'Two classical dance students in traditional costume' },
+  { src: perf04Img, caption: 'Founder & Classical Performer', alt: 'Rock Rajesh Dance Master with Kuchipudi student on stage' },
+  { src: perf05Img, caption: 'Mythological & Folk Stage Craft', alt: 'Founder with student dressed in Kali costume' },
+  { src: perf06Img, caption: 'Krishna & Gopikas Performance', alt: 'Students dressed as Krishna and Gopikas' },
+  { src: perf07Img, caption: 'Mythological Character Training', alt: 'Founder with young student in Narayana costume' },
+  { src: perf08Img, caption: 'Solo Classical Expression', alt: 'Young classical dancer performing a solo mudra pose' },
+  { src: perf09Img, caption: 'Guru-Shishya Tradition', alt: 'Founder blessing a young classical dance student' },
+];
 
 export const tickerUpdates = [
   { text: '🎉 Grand Opening! New Branch #2 Opening Soon in Eluru – Admissions Open!', to: '/branches' },
@@ -95,11 +161,11 @@ export const stats = [
 
 /* ---------------------------- BRANCHES ---------------------------- */
 export const branches = [
-  { id: 'bhimadolu', name: 'Bhimadolu', badge: 'Head of Branches', badgeIcon: 'star', highlight: 'head', address: 'Branch address to be updated', phone: '+91 90630 30366 / +91 79893 06616', timings: 'Mon – Sun · 10:00 AM – 8:00 PM', courses: ['Dance', 'Music', 'Acting'], mapUrl: 'https://www.google.com/maps/search/?api=1&query=Rock+Rajesh+Academy+Bhimadolu+Andhra+Pradesh' },
-  { id: 'dwaraka-tirumala', name: 'Dwaraka Tirumala', badge: 'Cultural Activity Branch', badgeIcon: 'award', highlight: 'cultural', address: 'Branch address to be updated', phone: '+91 90630 30366 / +91 79893 06616', timings: 'Mon – Sun · 10:00 AM – 8:00 PM', courses: ['Dance', 'Music', 'Acting'], mapUrl: 'https://www.google.com/maps/search/?api=1&query=Rock+Rajesh+Academy+Dwaraka+Tirumala+Andhra+Pradesh' },
-  { id: 'narayanapuram', name: 'Narayanapuram', address: 'Branch address to be updated', phone: '+91 90630 30366 / +91 79893 06616', timings: 'Mon – Sun · 10:00 AM – 8:00 PM', courses: ['Dance', 'Music', 'Acting'], mapUrl: 'https://www.google.com/maps/search/?api=1&query=Rock+Rajesh+Academy+Narayanapuram+Andhra+Pradesh' },
-  { id: 'gundugolunu', name: 'Gundugolunu', address: 'Branch address to be updated', phone: '+91 90630 30366 / +91 79893 06616', timings: 'Mon – Sun · 10:00 AM – 8:00 PM', courses: ['Dance', 'Music', 'Acting'], mapUrl: 'https://www.google.com/maps/search/?api=1&query=Rock+Rajesh+Academy+Gundugolunu+Andhra+Pradesh' },
-  { id: 'pulla', name: 'Pulla', address: 'Branch address to be updated', phone: '+91 90630 30366 / +91 79893 06616', timings: 'Mon – Sun · 10:00 AM – 8:00 PM', courses: ['Dance', 'Music', 'Acting'], mapUrl: 'https://www.google.com/maps/search/?api=1&query=Rock+Rajesh+Academy+Pulla+Andhra+Pradesh' },
+  { id: 'bhimadolu', name: 'Bhimadolu', image: bhimadoluImg, badge: 'Head of Branches', badgeIcon: 'star', highlight: 'head', address: 'Branch address to be updated', phone: '+91 90630 30366 / +91 79893 06616', timings: 'Mon – Sun · 10:00 AM – 8:00 PM', courses: ['Dance', 'Music', 'Acting'], mapUrl: 'https://www.google.com/maps/search/?api=1&query=Rock+Rajesh+Academy+Bhimadolu+Andhra+Pradesh' },
+  { id: 'dwaraka-tirumala', name: 'Dwaraka Tirumala', image: dwarakaTirumalaImg, badge: 'Cultural Activity Branch', badgeIcon: 'award', highlight: 'cultural', address: 'Branch address to be updated', phone: '+91 90630 30366 / +91 79893 06616', timings: 'Mon – Sun · 10:00 AM – 8:00 PM', courses: ['Dance', 'Music', 'Acting'], mapUrl: 'https://www.google.com/maps/search/?api=1&query=Rock+Rajesh+Academy+Dwaraka+Tirumala+Andhra+Pradesh' },
+  { id: 'narayanapuram', name: 'Narayanapuram', image: narayanapuramImg, address: 'Branch address to be updated', phone: '+91 90630 30366 / +91 79893 06616', timings: 'Mon – Sun · 10:00 AM – 8:00 PM', courses: ['Dance', 'Music', 'Acting'], mapUrl: 'https://www.google.com/maps/search/?api=1&query=Rock+Rajesh+Academy+Narayanapuram+Andhra+Pradesh' },
+  { id: 'gundugolunu', name: 'Gundugolunu', image: gundugolunuImg, address: 'Branch address to be updated', phone: '+91 90630 30366 / +91 79893 06616', timings: 'Mon – Sun · 10:00 AM – 8:00 PM', courses: ['Dance', 'Music', 'Acting'], mapUrl: 'https://www.google.com/maps/search/?api=1&query=Rock+Rajesh+Academy+Gundugolunu+Andhra+Pradesh' },
+  { id: 'pulla', name: 'Pulla', image: pullaImg, address: 'Branch address to be updated', phone: '+91 90630 30366 / +91 79893 06616', timings: 'Mon – Sun · 10:00 AM – 8:00 PM', courses: ['Dance', 'Music', 'Acting'], mapUrl: 'https://www.google.com/maps/search/?api=1&query=Rock+Rajesh+Academy+Pulla+Andhra+Pradesh' },
 ];
 
 /* ----------------------------- COURSES ---------------------------- */
@@ -108,7 +174,8 @@ export const courseCategories = {
     title: 'Dance Courses',
     eyebrow: 'Dance',
     icon: 'dance',
-    image: danceImg,
+    image: hero10Img,
+    homeImage: hero10Img,
     intro: 'From the timeless grace of classical forms to the energy of western styles – train with masters who bring rhythm, expression and stage presence to every class.',
     courses: [
       { name: 'Kuchipudi', image: kuchipudiImg, desc: 'The classical dance-drama tradition – footwork, mudras, abhinaya and storytelling through movement.', level: 'Beginner to Advanced', duration: '3 Years', age: '6+ years' },
@@ -121,7 +188,8 @@ export const courseCategories = {
     title: 'Music Courses',
     eyebrow: 'Music',
     icon: 'music',
-    image: musicImg,
+    image: classicalVocalImg,
+    homeImage: classicalVocalImg,
     intro: 'Discover your voice and your instrument. Our music programmes cover classical foundations and contemporary performance for every age.',
     courses: [
       { name: 'Classical Vocal', image: classicalVocalImg, desc: 'Voice culture, swaras, alankaras and varnams, building a strong classical base.', level: 'Beginner to Advanced', duration: '3 Years', age: '6+ years' },
@@ -134,7 +202,8 @@ export const courseCategories = {
     title: 'Acting Courses',
     eyebrow: 'Acting',
     icon: 'mask',
-    image: actingImg,
+    image: stageActingImg,
+    homeImage: stageActingImg,
     intro: 'Build expression, confidence and screen presence. Our acting classes cover stage, camera and voice for students who dream of the spotlight.',
     courses: [
       { name: 'Stage Acting', image: stageActingImg, desc: 'Body language, expression, dialogue delivery and live performance for theatre and annual day plays.', level: 'All levels', duration: '1 Year', age: '8+ years' },
@@ -147,7 +216,7 @@ export const courseCategories = {
 
 /* ----------------------------- FACULTY ---------------------------- */
 export const faculty = [
-  { name: 'Rock Rajesh Dance Master', role: 'Founder & Director', field: 'Dance', image: null, founder: true, bio: 'Founder and guiding force of the academy.' },
+  { name: 'Rock Rajesh Dance Master', role: 'Founder & Director', field: 'Dance', image: heroTeacherImg, founder: true, bio: 'Founder and guiding force of the academy.' },
   { name: 'Master Name 01', role: 'Kuchipudi Master', field: 'Dance', image: null, bio: 'Short profile to be updated.' },
   { name: 'Master Name 02', role: 'Bharatanatyam Master', field: 'Dance', image: null, bio: 'Short profile to be updated.' },
   { name: 'Master Name 03', role: 'Western Dance Master', field: 'Dance', image: null, bio: 'Short profile to be updated.' },
@@ -192,27 +261,110 @@ export const galleryCategories = [
   'Competition Winners', 'Annual Day', 'Temple Performances',
 ];
 
-const galleryImageMap = {
-  Kuchipudi: kuchipudiImg,
-  Bharatanatyam: bharatanatyamImg,
-  'Western Dance': westernDanceImg,
-  Music: musicImg,
-  Acting: actingImg,
+export const galleryItems = [
+  // Kuchipudi
+  { id: 'kuchipudi-1', category: 'Kuchipudi', type: 'photo', title: 'Kuchipudi Classical Pose', image: perf08Img, video: null },
+  { id: 'kuchipudi-2', category: 'Kuchipudi', type: 'photo', title: 'Founder & Kuchipudi Performer', image: perf04Img, video: null },
+  { id: 'kuchipudi-3', category: 'Kuchipudi', type: 'photo', title: 'Studio Classical Training', image: hero04Img, video: null },
+  { id: 'kuchipudi-4', category: 'Kuchipudi', type: 'photo', title: 'Classical Dance Duet', image: perf03Img, video: null },
+  { id: 'kuchipudi-5', category: 'Kuchipudi', type: 'photo', title: 'Guru-Shishya Blessing', image: perf09Img, video: null },
+  { id: 'kuchipudi-6', category: 'Kuchipudi', type: 'photo', title: 'Five Kuchipudi Performers', image: galKuchipudiFiveImg, video: null },
+  { id: 'kuchipudi-7', category: 'Kuchipudi', type: 'photo', title: 'Kalakendram Kuchipudi Guests', image: galKalakendramDancersImg, video: null },
+  { id: 'kuchipudi-8', category: 'Kuchipudi', type: 'photo', title: 'Kuchipudi Repertoire', image: kuchipudiImg, video: null },
+  { id: 'kuchipudi-9', category: 'Kuchipudi', type: 'photo', title: 'Founder with Kuchipudi Dancers', image: galFounderTwoDancersImg, video: null },
+  { id: 'kuchipudi-10', category: 'Kuchipudi', type: 'photo', title: 'Stage Trophy Presentation', image: galStageTrophyCanopyImg, video: null },
+
+  // Bharatanatyam
+  { id: 'bharatanatyam-1', category: 'Bharatanatyam', type: 'photo', title: 'Nataraja Classical Showcase', image: hero05Img, video: null },
+  { id: 'bharatanatyam-2', category: 'Bharatanatyam', type: 'photo', title: 'Bharatanatyam Foundations', image: bharatanatyamImg, video: null },
+
+  // Western Dance
+  { id: 'western-1', category: 'Western Dance', type: 'photo', title: 'Western Dance Choreography', image: westernDanceImg, video: null },
+  { id: 'western-2', category: 'Western Dance', type: 'photo', title: 'Folk & Film Stage Energy', image: folkDanceImg, video: null },
+
+  // Music
+  { id: 'music-1', category: 'Music', type: 'photo', title: 'Classical Vocal Training', image: classicalVocalImg, video: null },
+  { id: 'music-2', category: 'Music', type: 'photo', title: 'Light & Film Music Stage', image: lightFilmMusicImg, video: null },
+  { id: 'music-3', category: 'Music', type: 'photo', title: 'Keyboard & Harmony', image: keyboardImg, video: null },
+  { id: 'music-4', category: 'Music', type: 'photo', title: 'Rhythm & Percussion', image: rhythmPercussionImg, video: null },
+
+  // Acting
+  { id: 'acting-1', category: 'Acting', type: 'photo', title: 'Mythological Kali Stage Craft', image: perf05Img, video: null },
+  { id: 'acting-2', category: 'Acting', type: 'photo', title: 'Mythological Narayana Role', image: perf07Img, video: null },
+  { id: 'acting-3', category: 'Acting', type: 'photo', title: 'Narasimha Stage Costume', image: galNarasimhaImg, video: null },
+  { id: 'acting-4', category: 'Acting', type: 'photo', title: 'Kali Mythological Costume', image: galKaliActingImg, video: null },
+  { id: 'acting-5', category: 'Acting', type: 'photo', title: 'Theatre & Stage Acting', image: stageActingImg, video: null },
+  { id: 'acting-6', category: 'Acting', type: 'photo', title: 'Camera & Film Acting', image: cameraActingImg, video: null },
+  { id: 'acting-7', category: 'Acting', type: 'photo', title: 'Voice, Expression & Kids Drama', image: kidsDramaImg, video: null },
+
+  // Competition Winners
+  { id: 'winners-1', category: 'Competition Winners', type: 'photo', title: 'State-Level Trophy Winners', image: hero07Img, video: null },
+  { id: 'winners-2', category: 'Competition Winners', type: 'photo', title: '2026 State Dance Awards', image: hero08Img, video: null },
+  { id: 'winners-3', category: 'Competition Winners', type: 'photo', title: 'Rising Young Achiever', image: hero09Img, video: null },
+  { id: 'winners-4', category: 'Competition Winners', type: 'photo', title: 'Stage Honours & Felicitation', image: hero03Img, video: null },
+  { id: 'winners-5', category: 'Competition Winners', type: 'photo', title: 'Navaratri Stage Award', image: perf02Img, video: null },
+  { id: 'winners-6', category: 'Competition Winners', type: 'photo', title: 'Founder Memento Felicitation', image: galFounderMementoImg, video: null },
+  { id: 'winners-7', category: 'Competition Winners', type: 'photo', title: 'Founder Turban Honour', image: galFounderTurbanImg, video: null },
+  { id: 'winners-8', category: 'Competition Winners', type: 'photo', title: 'Andhra Prabha Press Feature', image: galPressImg, video: null },
+  { id: 'winners-9', category: 'Competition Winners', type: 'photo', title: 'Karate Colour Belt Certificate', image: galKarateImg, video: null },
+  { id: 'winners-10', category: 'Competition Winners', type: 'photo', title: 'Student Shawl & Medal Honour', image: galStudentShawl1Img, video: null },
+  { id: 'winners-11', category: 'Competition Winners', type: 'photo', title: 'Winner Shawl & Medal Group', image: galAwardShawlGroupImg, video: null },
+  { id: 'winners-12', category: 'Competition Winners', type: 'photo', title: 'Golden Shawl Honour', image: galAwardGoldenShawlImg, video: null },
+  { id: 'winners-13', category: 'Competition Winners', type: 'photo', title: 'Stage Shawl Felicitation', image: galAwardStageCloseupImg, video: null },
+  { id: 'winners-14', category: 'Competition Winners', type: 'photo', title: 'Karate Certificate Achievers', image: galKarateCertificateGroupImg, video: null },
+  { id: 'winners-15', category: 'Competition Winners', type: 'photo', title: 'Karate Belt Promotion Ceremony', image: galKarateBeltCeremonyImg, video: null },
+  { id: 'winners-16', category: 'Competition Winners', type: 'photo', title: 'Karate Martial Arts Batch', image: galKarateClassTrainingImg, video: null },
+
+  // Annual Day
+  { id: 'annual-1', category: 'Annual Day', type: 'photo', title: 'Founder Addressing Audience', image: heroTeacherImg, video: null },
+  { id: 'annual-2', category: 'Annual Day', type: 'photo', title: 'Mythological Group Performance', image: hero01Img, video: null },
+  { id: 'annual-3', category: 'Annual Day', type: 'photo', title: 'Academy Cultural Ensemble', image: hero02Img, video: null },
+  { id: 'annual-4', category: 'Annual Day', type: 'photo', title: 'Krishna & Gopikas Performance', image: perf06Img, video: null },
+  { id: 'annual-5', category: 'Annual Day', type: 'photo', title: 'Celebrating Student Dedication', image: hero06Img, video: null },
+  { id: 'annual-6', category: 'Annual Day', type: 'photo', title: 'Academy Poster Launch on Stage', image: galPosterLaunchImg, video: null },
+  { id: 'annual-7', category: 'Annual Day', type: 'photo', title: 'Kalakendram Cultural Evening', image: galKalakendramGroupImg, video: null },
+  { id: 'annual-8', category: 'Annual Day', type: 'photo', title: 'Students & Parents Celebration', image: galFamilyEveningImg, video: null },
+  { id: 'annual-9', category: 'Annual Day', type: 'photo', title: 'Student Stage Felicitation', image: galStudentShawl2Img, video: null },
+  { id: 'annual-10', category: 'Annual Day', type: 'photo', title: 'Annual Day Stage Celebration', image: galStageFelicitationWideImg, video: null },
+  { id: 'annual-11', category: 'Annual Day', type: 'photo', title: 'Founder Addressing Felicitation Stage', image: galStageHonourMicImg, video: null },
+
+  // Temple Performances
+  { id: 'temple-1', category: 'Temple Performances', type: 'photo', title: 'Temple Gopuram Classical Recital', image: hero10Img, video: null },
+  { id: 'temple-2', category: 'Temple Performances', type: 'photo', title: 'Nataraja Temple Sunset Portrait', image: perf01Img, video: null },
+  { id: 'temple-3', category: 'Temple Performances', type: 'photo', title: 'Founder & Kuchipudi Stage Offering', image: perf04Img, video: null },
+];
+
+export const galleryHighlights = [
+  galleryItems.find((x) => x.id === 'annual-1'),
+  galleryItems.find((x) => x.id === 'winners-1'),
+  galleryItems.find((x) => x.id === 'temple-1'),
+  galleryItems.find((x) => x.id === 'annual-2'),
+  galleryItems.find((x) => x.id === 'winners-2'),
+  galleryItems.find((x) => x.id === 'kuchipudi-1'),
+  galleryItems.find((x) => x.id === 'bharatanatyam-1'),
+  galleryItems.find((x) => x.id === 'annual-4'),
+].filter(Boolean);
+
+const categoryDescriptions = {
+  Kuchipudi: 'Classical mudras, abhinaya & studio practice',
+  Bharatanatyam: 'Adavus, temple grace & traditional repertoire',
+  'Western Dance': 'Hip-hop, freestyle, folk & cinematic energy',
+  Music: 'Classical vocal, film singing, keyboard & percussion',
+  Acting: 'Stage theatre, mythological roles & screen acting',
+  'Competition Winners': 'State-level trophies, medals & honours',
+  'Annual Day': 'Grand stage shows across all five branches',
+  'Temple Performances': 'Sacred classical offerings at temple festivals',
 };
 
-const mk = (category, n, type) => ({
-  id: `${category}-${n}`,
-  category,
-  type, // 'photo' | 'video'
-  title: `${category} – ${type === 'video' ? 'Performance Video' : 'Moment'} ${n}`,
-  image: galleryImageMap[category] || null, // set to '/images/xyz.jpg' for a real photo
-  video: null, // set to a YouTube/MP4 link for a real video
+export const galleryCategoryCards = galleryCategories.slice(1).map((name) => {
+  const list = galleryItems.filter((g) => g.category === name);
+  return {
+    name,
+    subtitle: categoryDescriptions[name] || '',
+    image: list[0]?.image || null,
+    count: list.length,
+  };
 });
-
-export const galleryItems = galleryCategories.slice(1).flatMap((c, i) => [
-  mk(c, 1, 'photo'),
-  mk(c, 2, i % 2 ? 'video' : 'photo'),
-]);
 
 /* ------------------------------ EVENTS ---------------------------- */
 export const events = [

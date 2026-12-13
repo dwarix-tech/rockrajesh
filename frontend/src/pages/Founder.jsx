@@ -1,5 +1,5 @@
 import { Link } from 'react-router-dom';
-import { site } from '../data/siteData.js';
+import { site, pageCovers, heroTeacher } from '../data/siteData.js';
 import { usePageTitle } from '../hooks.js';
 import PageHero from '../components/PageHero.jsx';
 import Reveal from '../components/Reveal.jsx';
@@ -19,12 +19,18 @@ export default function Founder() {
   usePageTitle('Founder');
   return (
     <>
-      <PageHero eyebrow="Founder & Director" title="Rock Rajesh Dance Master" sub="The vision, the teacher and the heart of the academy." crumb="Founder" />
+      <PageHero eyebrow="Founder & Director" title="Rock Rajesh Dance Master" sub="The vision, the teacher and the heart of the academy." crumb="Founder" image={pageCovers.founder} />
 
       <section className="section">
         <div className="container split">
           <Reveal className="split-media">
-            <Placeholder icon="user" label="Founder portrait – coming soon" ratio="4 / 5" />
+            <Placeholder
+              src={heroTeacher.src}
+              alt={heroTeacher.alt}
+              icon="user"
+              label="Founder portrait – coming soon"
+              ratio="4 / 5"
+            />
             <div className="media-badge"><strong>Founder</strong><span>& Director</span></div>
           </Reveal>
           <Reveal delay={150}>
@@ -40,7 +46,6 @@ export default function Founder() {
               Under his guidance the academy has grown to five branches and has taken its
               students to state-level stages and beyond.
             </p>
-            <p className="muted"><SampleTag /> Biography text is placeholder copy. The full biography, awards and photographs will be added once supplied.</p>
             <div className="btn-row">
               <Link to="/achievements" className="btn btn-gold">View Achievements</Link>
               <Link to="/faculty" className="btn btn-outline">Meet the Masters</Link>

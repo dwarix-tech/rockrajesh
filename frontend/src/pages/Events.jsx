@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { events } from '../data/siteData.js';
+import { events, pageCovers } from '../data/siteData.js';
 import { usePageTitle, getEventDateParts } from '../hooks.js';
 import PageHero from '../components/PageHero.jsx';
 import Reveal from '../components/Reveal.jsx';
@@ -15,7 +15,7 @@ export default function Events() {
 
   return (
     <>
-      <PageHero eyebrow="What’s on" title="Events & Competitions" sub="Annual days, competitions, workshops and temple performances." crumb="Events" />
+      <PageHero eyebrow="What’s on" title="Events & Competitions" sub="Annual days, competitions, workshops and temple performances." crumb="Events" image={pageCovers.events} />
       <section className="section">
         <div className="container narrow">
           <div className="tabs">

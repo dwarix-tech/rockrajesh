@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import { testimonials } from '../data/siteData.js';
+import { useSwipe } from '../hooks.js';
 import Icon from './Icon.jsx';
 import SampleTag from './SampleTag.jsx';
 
@@ -15,15 +16,31 @@ export function Stars({ n = 5 }) {
 
 export default function TestimonialSlider() {
   const [i, setI] = useState(0);
+  const [paused, setPaused] = useState(false);
 
   useEffect(() => {
+    if (paused) return undefined;
+    if (typeof window !== 'undefined' && window.matchMedia?.('(prefers-reduced-motion: reduce)').matches) {
+      return undefined;
+    }
     const t = setInterval(() => setI((v) => (v + 1) % testimonials.length), 6000);
     return () => clearInterval(t);
-  }, []);
+  }, [paused]);
+
+  const step = (delta) => setI((v) => (v + delta + testimonials.length) % testimonials.length);
+  const swipe = useSwipe(() => step(1), () => step(-1));
 
   const t = testimonials[i];
   return (
-    <div className="slider card">
+    <div
+      className="slider card"
+      onMouseEnter={() => setPaused(true)}
+      onMouseLeave={() => setPaused(false)}
+      onTouchStart={(e) => { setPaused(true); swipe.onTouchStart(e); }}
+      onTouchEnd={(e) => { swipe.onTouchEnd(e); setPaused(false); }}
+      aria-roledescription="carousel"
+      aria-label="Student and parent testimonials"
+    >
       <div className="quote-mark">“</div>
       <div key={i} className="slide-body">
         <Stars n={t.rating} />
@@ -36,15 +53,34 @@ export default function TestimonialSlider() {
           </div>
         </div>
       </div>
-      <div className="slider-dots">
-        {testimonials.map((_, idx) => (
-          <button
-            key={idx}
-            className={idx === i ? 'on' : ''}
-            onClick={() => setI(idx)}
-            aria-label={`Show testimonial ${idx + 1}`}
-          />
-        ))}
+      <div className="slider-foot">
+        <button
+          type="button"
+          className="slider-arrow"
+          onClick={() => step(-1)}
+          aria-label="Previous testimonial"
+        >
+          <Icon name="left" size={16} />
+        </button>
+        <div className="slider-dots">
+          {testimonials.map((_, idx) => (
+            <button
+              type="button"
+              key={idx}
+              className={idx === i ? 'on' : ''}
+              onClick={() => setI(idx)}
+              aria-label={`Show testimonial ${idx + 1}`}
+            />
+          ))}
+        </div>
+        <button
+          type="button"
+          className="slider-arrow"
+          onClick={() => step(1)}
+          aria-label="Next testimonial"
+        >
+          <Icon name="right" size={16} />
+        </button>
       </div>
     </div>
   );

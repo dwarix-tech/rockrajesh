@@ -17,6 +17,7 @@ export default function Layout() {
   const [musicOn, setMusicOn] = useState(false);
   const [awaitingGesture, setAwaitingGesture] = useState(false);
   const [scrolledPastHero, setScrolledPastHero] = useState(false);
+  const [showTop, setShowTop] = useState(false);
   const playerRef = useRef(null);
   const userStoppedRef = useRef(false);
 
@@ -25,7 +26,10 @@ export default function Layout() {
   }, [pathname]);
 
   useEffect(() => {
-    const onScroll = () => setScrolledPastHero(window.scrollY > 240);
+    const onScroll = () => {
+      setScrolledPastHero(window.scrollY > 240);
+      setShowTop(window.scrollY > 560);
+    };
     onScroll();
     window.addEventListener('scroll', onScroll, { passive: true });
     return () => window.removeEventListener('scroll', onScroll);
@@ -78,7 +82,7 @@ export default function Layout() {
   const toggleMusic = useCallback(async () => {
     const player = playerRef.current;
     if (!player) return;
-    if (musicOn) {
+    if (musicOn || player.isPlaying()) {
       userStoppedRef.current = true;
       setAwaitingGesture(false);
       player.stop();
@@ -118,6 +122,17 @@ export default function Layout() {
               <i />
             </span>
           )}
+        </button>
+      )}
+      {showTop && (
+        <button
+          type="button"
+          className="top-float"
+          onClick={() => window.scrollTo({ top: 0, behavior: 'smooth' })}
+          aria-label="Scroll back to top"
+          title="Back to top"
+        >
+          <Icon name="chevron" size={18} />
         </button>
       )}
       <a
