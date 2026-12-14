@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
-import { branches, courseCategories, pageCovers } from '../data/siteData.js';
+import { branches, courseCategories, pageCovers, pageCoverPositions } from '../data/siteData.js';
 import { apiFetch, apiUrl } from '../api/client.js';
 import { usePageTitle } from '../hooks.js';
 import PageHero from '../components/PageHero.jsx';
@@ -116,7 +116,7 @@ export default function Register() {
 
   return (
     <>
-      <PageHero eyebrow="Join us" title="Online Student Registration" sub="Fill in the form below and our team will confirm your admission." crumb="Registration" image={pageCovers.register} />
+      <PageHero eyebrow="Join us" title="Online Student Registration" sub="Fill in the form below and our team will confirm your admission." crumb="Registration" image={pageCovers.register} pos={pageCoverPositions.register} />
       <section className="section">
         <div className="container narrow">
           {done ? (

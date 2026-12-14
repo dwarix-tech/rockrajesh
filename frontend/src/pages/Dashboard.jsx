@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
-import { pageCovers } from '../data/siteData.js';
+import { pageCovers, pageCoverPositions } from '../data/siteData.js';
 import { apiFetch, apiUrl, clearSession, getStoredUser, getToken } from '../api/client.js';
 import { usePageTitle } from '../hooks.js';
 import PageHero from '../components/PageHero.jsx';
@@ -100,6 +100,7 @@ export default function Dashboard() {
         sub={user?.branchName ? `${user.branchName} Branch · ID: ${user.uid}` : `ID: ${user?.uid || ''}`}
         crumb="Portal"
         image={pageCovers.portal}
+        pos={pageCoverPositions.portal}
       />
 
       <section className="section">

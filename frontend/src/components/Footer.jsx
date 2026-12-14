@@ -52,6 +52,7 @@ export default function Footer() {
             <li><Link to="/courses/dance">Dance</Link></li>
             <li><Link to="/courses/music">Music</Link></li>
             <li><Link to="/courses/acting">Acting</Link></li>
+            <li><Link to="/courses/karate">Karate</Link></li>
             <li><Link to="/register">Online Registration</Link></li>
             <li><Link to="/login">Student Login</Link></li>
           </ul>
@@ -90,7 +91,10 @@ export default function Footer() {
               <Icon name="youtube" size={16} />
               <a href={site.social.youtube} target="_blank" rel="noreferrer">@RockRajeshAcademy</a>
             </li>
-            <li><Icon name="pin" size={16} /> {site.address}</li>
+            <li>
+              <Icon name="pin" size={16} />{' '}
+              <a href={site.headMapUrl} target="_blank" rel="noreferrer">{site.address}</a>
+            </li>
           </ul>
         </div>
       </div>

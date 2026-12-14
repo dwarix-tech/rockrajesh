@@ -21,6 +21,7 @@ const NAV = [
       { label: 'Dance Courses', to: '/courses/dance' },
       { label: 'Music Courses', to: '/courses/music' },
       { label: 'Acting Courses', to: '/courses/acting' },
+      { label: 'Karate Courses', to: '/courses/karate' },
     ],
   },
   { label: 'Branches', to: '/branches' },

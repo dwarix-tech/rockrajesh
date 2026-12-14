@@ -2,7 +2,7 @@ import { useEffect, useLayoutEffect, useState } from 'react';
 import { Link, useOutletContext } from 'react-router-dom';
 import {
   site, stats, courseCategories, achievementHighlights, whyUs,
-  galleryItems, events, heroSlides, heroTeacher, heroAudio, aboutSliderImages,
+  galleryItems, events, heroSlides, heroTeacher, heroClassicalBackdrop, heroAudio, aboutSliderImages,
 } from '../data/siteData.js';
 import { usePageTitle, getEventDateParts } from '../hooks.js';
 import Reveal from '../components/Reveal.jsx';
@@ -21,6 +21,17 @@ const particles = Array.from({ length: 24 }, (_, i) => ({
   delay: (i * 1.3) % 9,
   dur: 9 + ((i * 3) % 8),
 }));
+
+const musicalNotes = [
+  { sym: '♪', left: 10, size: 19, delay: 0.4, dur: 11 },
+  { sym: '♫', left: 22, size: 22, delay: 3.1, dur: 13 },
+  { sym: '♩', left: 36, size: 17, delay: 5.8, dur: 10.5 },
+  { sym: '♬', left: 48, size: 21, delay: 1.8, dur: 12.5 },
+  { sym: '♪', left: 61, size: 18, delay: 4.5, dur: 11.5 },
+  { sym: '♫', left: 74, size: 23, delay: 2.2, dur: 13.5 },
+  { sym: '♩', left: 85, size: 18, delay: 6.4, dur: 12 },
+  { sym: '♬', left: 93, size: 20, delay: 0.9, dur: 11 },
+];
 
 const useIsoLayoutEffect = typeof window !== 'undefined' ? useLayoutEffect : useEffect;
 
@@ -76,6 +87,69 @@ export default function Home() {
           className="hero-bg"
           style={site.heroImage ? { backgroundImage: `url(${site.heroImage})` } : undefined}
         />
+
+        {/* Nataraja & Classical Musical Rhythm Animation */}
+        <div className={`hero-classical-bg ${settled ? 'settled' : ''}`} aria-hidden="true">
+          <div
+            className="hero-nataraja-layer"
+            style={{ backgroundImage: `url(${heroClassicalBackdrop})` }}
+          />
+          <div className="nataraja-halo" />
+          <span className="tala-ring r1" />
+          <span className="tala-ring r2" />
+
+          <div className="music-waves">
+            <svg viewBox="0 0 1200 260" preserveAspectRatio="none">
+              <defs>
+                <linearGradient id="swaraWave1" x1="0%" y1="0%" x2="100%" y2="0%">
+                  <stop offset="0%" stopColor="#d4af37" stopOpacity="0" />
+                  <stop offset="30%" stopColor="#f6e27a" stopOpacity="0.45" />
+                  <stop offset="70%" stopColor="#a78bfa" stopOpacity="0.35" />
+                  <stop offset="100%" stopColor="#d4af37" stopOpacity="0" />
+                </linearGradient>
+                <linearGradient id="swaraWave2" x1="0%" y1="0%" x2="100%" y2="0%">
+                  <stop offset="0%" stopColor="#a78bfa" stopOpacity="0" />
+                  <stop offset="45%" stopColor="#d4af37" stopOpacity="0.35" />
+                  <stop offset="85%" stopColor="#f3d77b" stopOpacity="0.35" />
+                  <stop offset="100%" stopColor="#a78bfa" stopOpacity="0" />
+                </linearGradient>
+              </defs>
+              <path
+                className="wave-path w1"
+                d="M0 155 Q 150 95 300 155 T 600 155 T 900 155 T 1200 155"
+                fill="none"
+                stroke="url(#swaraWave1)"
+                strokeWidth="2"
+              />
+              <path
+                className="wave-path w2"
+                d="M0 185 Q 180 230 360 175 T 720 175 T 1080 175 T 1200 185"
+                fill="none"
+                stroke="url(#swaraWave2)"
+                strokeWidth="1.6"
+              />
+            </svg>
+          </div>
+
+          {musicalNotes.map((n, i) => (
+            <span
+              key={i}
+              className="music-note"
+              style={{
+                left: `${n.left}%`,
+                '--ns': `${n.size}px`,
+                animationDelay: `${n.delay}s`,
+                animationDuration: `${n.dur}s`,
+              }}
+            >
+              {n.sym}
+            </span>
+          ))}
+
+          <div className="hero-temple-arch" />
+          <span className="diya-glow d1" />
+          <span className="diya-glow d2" />
+        </div>
 
         {/* Video-style animated image showcase layer */}
         <div className={`hero-stage ${settled ? 'faded' : ''}`} aria-hidden={settled}>
@@ -191,6 +265,7 @@ export default function Home() {
               <div className="hero-teacher-badge">
                 <span className="teacher-role">{heroTeacher.role}</span>
                 <strong>{heroTeacher.name}</strong>
+                {heroTeacher.award && <span className="teacher-award">{heroTeacher.award}</span>}
               </div>
             </div>
           </div>
@@ -216,10 +291,10 @@ export default function Home() {
         <div className="container">
           <SectionTitle
             eyebrow="What we teach"
-            title="Three Arts. One Academy."
+            title="Four Disciplines. One Academy."
             sub="Whatever your passion, our masters will guide you from the very first step to the final bow."
           />
-          <div className="grid g3">
+          <div className="grid g4">
             {Object.entries(courseCategories).map(([key, c], i) => (
               <Reveal delay={i * 120} key={key}>
                 <Link to={`/courses/${key}`} className="disc-card card">
@@ -250,12 +325,13 @@ export default function Home() {
             <span className="gold-line left" />
             <p>
               Rock Rajesh Academy is a premium performing arts institution led by its
-              founder and director, <strong>{site.founder}</strong>. We combine classical
-              discipline with modern showmanship, giving every student the training, stage
+              founder and director, <strong>{site.founder}</strong>{' '}
+              <span className="founder-award-inline">({site.founderAward})</span>. We combine
+              classical discipline with modern showmanship, giving every student the training, stage
               and confidence to shine.
             </p>
             <ul className="bullets">
-              <li><Icon name="check" size={18} /> Classical and western dance, music and acting under one roof</li>
+              <li><Icon name="check" size={18} /> Classical and western dance, music, acting and karate under one roof</li>
               <li><Icon name="check" size={18} /> Five branches with trained masters and structured levels</li>
               <li><Icon name="check" size={18} /> Regular performances, competitions and annual day</li>
             </ul>

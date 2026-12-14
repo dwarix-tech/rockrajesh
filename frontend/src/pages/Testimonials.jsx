@@ -1,5 +1,5 @@
 import { Link } from 'react-router-dom';
-import { testimonials, pageCovers } from '../data/siteData.js';
+import { testimonials, pageCovers, pageCoverPositions } from '../data/siteData.js';
 import { usePageTitle } from '../hooks.js';
 import PageHero from '../components/PageHero.jsx';
 import Reveal from '../components/Reveal.jsx';
@@ -10,7 +10,7 @@ export default function Testimonials() {
   usePageTitle('Testimonials');
   return (
     <>
-      <PageHero eyebrow="Kind words" title="Testimonials" sub="What our students and parents say about the academy." image={pageCovers.testimonials} />
+      <PageHero eyebrow="Kind words" title="Testimonials" sub="What our students and parents say about the academy." image={pageCovers.testimonials} pos={pageCoverPositions.testimonials} />
       <section className="section">
         <div className="container grid g3">
           {testimonials.map((t, i) => (

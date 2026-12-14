@@ -1,5 +1,5 @@
 import { Link } from 'react-router-dom';
-import { branches, pageCovers } from '../data/siteData.js';
+import { branches, pageCovers, pageCoverPositions } from '../data/siteData.js';
 import { usePageTitle } from '../hooks.js';
 import PageHero from '../components/PageHero.jsx';
 import Reveal from '../components/Reveal.jsx';
@@ -10,7 +10,7 @@ export default function Branches() {
   usePageTitle('Branches');
   return (
     <>
-      <PageHero eyebrow="Find us" title="Our Branches" sub="Five training centres, one standard of excellence. More branches coming soon." crumb="Branches" image={pageCovers.branches} />
+      <PageHero eyebrow="Find us" title="Our Branches" sub="Five training centres, one standard of excellence. More branches coming soon." crumb="Branches" image={pageCovers.branches} pos={pageCoverPositions.branches} />
 
       <section className="section">
         <div className="container grid g3">
@@ -48,6 +48,9 @@ export default function Branches() {
                       </span>
                     </li>
                     <li><Icon name="clock" size={16} /> {b.timings}</li>
+                    {b.started && (
+                      <li><Icon name="calendar" size={16} /> Started: <strong className="branch-date">{b.started}</strong></li>
+                    )}
                   </ul>
                   <div className="chip-row">
                     {b.courses.map((c) => (

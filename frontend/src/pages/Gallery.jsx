@@ -4,6 +4,7 @@ import {
   galleryHighlights,
   galleryItems,
   pageCovers,
+  pageCoverPositions,
 } from '../data/siteData.js';
 import { usePageTitle, useSwipe } from '../hooks.js';
 import PageHero from '../components/PageHero.jsx';
@@ -68,6 +69,7 @@ export default function Gallery() {
         sub="Performances, competitions and celebrations from across our branches."
         crumb="Gallery"
         image={pageCovers.gallery}
+        pos={pageCoverPositions.gallery}
       />
 
       {/* 1. Featured images immediately after cover */}

@@ -34,6 +34,7 @@ import hero08Img from '../../images/hero/hero-08-trophy-awards.jpg';
 import hero09Img from '../../images/hero/hero-09-young-achiever.jpg';
 import hero10Img from '../../images/hero/hero-10-temple-dancers.jpg';
 import heroTeacherImg from '../../images/hero/hero-11-founder-rock-rajesh.jpg';
+import heroNatarajaBgImg from '../../images/hero/nataraja-stage-bg.jpg';
 import founderPerfImg from '../../images/performances/founder-rock-rajesh.jpg';
 import perf01Img from '../../images/performances/perf-01-temple-dancer.jpg';
 import perf02Img from '../../images/performances/perf-02-stage-award.jpg';
@@ -72,6 +73,13 @@ import galStageTrophyCanopyImg from '../../images/gallery/stage-trophy-canopy.jp
 import galKarateCertificateGroupImg from '../../images/gallery/karate-certificate-group.jpg';
 import galKarateBeltCeremonyImg from '../../images/gallery/karate-belt-ceremony.jpg';
 import galKarateClassTrainingImg from '../../images/gallery/karate-class-training.jpg';
+import galDanceAwards2026Img from '../../images/gallery/dance-awards-2026-winners.jpg';
+import galKolahalamTroupeImg from '../../images/gallery/kolahalam-sticks-troupe.jpg';
+import galKolahalamWideImg from '../../images/gallery/kolahalam-marigold-wide.jpg';
+import galKolahalamSquareImg from '../../images/gallery/kolahalam-marigold-square.jpg';
+import branchesCoverImg from '../../images/covers/branches-roadmap.jpg';
+import contactCoverImg from '../../images/covers/contact-cover.jpg';
+import founderCertImg from '../../images/certificates/founder-certified-dance-teacher.png';
 
 export const site = {
   name: 'Rock Rajesh Academy',
@@ -79,11 +87,13 @@ export const site = {
   logo: '/logo.jpg?v=2', // replace with the second logo when it arrives
   heroImage: null, // e.g. '/images/hero.jpg' – a real student performance photo
   founder: 'Rock Rajesh Dance Master',
+  founderAward: 'Kalapuraskara Award Grahitha',
   phone: '+91 90630 30366',
   altPhone: '+91 79893 06616',
   email: 'rockrajeshacademy@gmail.com',
   whatsapp: '919063030366',
-  address: 'Head office address to be updated',
+  address: 'Main Head Branch: Bhimadolu, Eluru District, Andhra Pradesh',
+  headMapUrl: 'https://share.google/CaVlNLY03zHKiTKAi',
   social: { instagram: 'https://www.instagram.com/rock_rajesh_academy/', youtube: 'https://www.youtube.com/@RockRajeshAcademy', facebook: 'https://www.facebook.com/' },
 };
 
@@ -103,11 +113,25 @@ export const heroSlides = [
 export const heroTeacher = {
   src: heroTeacherImg,
   name: 'Rock Rajesh Dance Master',
+  award: 'Kalapuraskara Award Grahitha',
   role: 'Founder & Director',
   alt: 'Rock Rajesh Dance Master addressing the audience on stage',
 };
 
+export const founderCertificate = {
+  title: 'Certificate of Achievement — Certified Dance Teacher',
+  recipient: 'Rock Rajesh Dance Master',
+  award: 'Kalapuraskara Award Grahitha',
+  issuer: 'Qualify (Skill Assessment)',
+  certId: 'SC-2026-002987',
+  issuedDate: 'December 10, 2026',
+  image: founderCertImg,
+  skills: ['Teaching Foundations', 'Class Planning', 'Teaching Technique', 'Music & Choreography', 'Safety & Practice'],
+};
+
 export const aboutGroupPhoto = hero02Img;
+
+export const heroClassicalBackdrop = heroNatarajaBgImg;
 
 export const heroAudio = {
   src: '/media/background-music.mp3',
@@ -120,13 +144,27 @@ export const pageCovers = {
   founder: heroTeacherImg,
   faculty: hero06Img,
   testimonials: galStageHonourMicImg,
-  branches: galFamilyEveningImg,
+  branches: branchesCoverImg,
   achievements: hero07Img,
   gallery: galStageTrophyCanopyImg,
   events: galStageFelicitationWideImg,
   register: hero01Img,
-  contact: galAwardShawlGroupImg,
+  contact: contactCoverImg,
   portal: hero08Img,
+};
+
+export const pageCoverPositions = {
+  about: 'center 15%',
+  founder: 'center 10%',
+  faculty: 'center 18%',
+  testimonials: 'center 18%',
+  branches: 'center center',
+  achievements: 'center 20%',
+  gallery: 'center 24%',
+  events: 'center 24%',
+  register: 'center 22%',
+  contact: 'center center',
+  portal: 'center 24%',
 };
 
 // Founder photo first, followed by all performance & student photos for the Home About slider
@@ -161,11 +199,11 @@ export const stats = [
 
 /* ---------------------------- BRANCHES ---------------------------- */
 export const branches = [
-  { id: 'bhimadolu', name: 'Bhimadolu', image: bhimadoluImg, badge: 'Head of Branches', badgeIcon: 'star', highlight: 'head', address: 'Branch address to be updated', phone: '+91 90630 30366 / +91 79893 06616', timings: 'Mon – Sun · 10:00 AM – 8:00 PM', courses: ['Dance', 'Music', 'Acting'], mapUrl: 'https://www.google.com/maps/search/?api=1&query=Rock+Rajesh+Academy+Bhimadolu+Andhra+Pradesh' },
-  { id: 'dwaraka-tirumala', name: 'Dwaraka Tirumala', image: dwarakaTirumalaImg, badge: 'Cultural Activity Branch', badgeIcon: 'award', highlight: 'cultural', address: 'Branch address to be updated', phone: '+91 90630 30366 / +91 79893 06616', timings: 'Mon – Sun · 10:00 AM – 8:00 PM', courses: ['Dance', 'Music', 'Acting'], mapUrl: 'https://www.google.com/maps/search/?api=1&query=Rock+Rajesh+Academy+Dwaraka+Tirumala+Andhra+Pradesh' },
-  { id: 'narayanapuram', name: 'Narayanapuram', image: narayanapuramImg, address: 'Branch address to be updated', phone: '+91 90630 30366 / +91 79893 06616', timings: 'Mon – Sun · 10:00 AM – 8:00 PM', courses: ['Dance', 'Music', 'Acting'], mapUrl: 'https://www.google.com/maps/search/?api=1&query=Rock+Rajesh+Academy+Narayanapuram+Andhra+Pradesh' },
-  { id: 'gundugolunu', name: 'Gundugolunu', image: gundugolunuImg, address: 'Branch address to be updated', phone: '+91 90630 30366 / +91 79893 06616', timings: 'Mon – Sun · 10:00 AM – 8:00 PM', courses: ['Dance', 'Music', 'Acting'], mapUrl: 'https://www.google.com/maps/search/?api=1&query=Rock+Rajesh+Academy+Gundugolunu+Andhra+Pradesh' },
-  { id: 'pulla', name: 'Pulla', image: pullaImg, address: 'Branch address to be updated', phone: '+91 90630 30366 / +91 79893 06616', timings: 'Mon – Sun · 10:00 AM – 8:00 PM', courses: ['Dance', 'Music', 'Acting'], mapUrl: 'https://www.google.com/maps/search/?api=1&query=Rock+Rajesh+Academy+Pulla+Andhra+Pradesh' },
+  { id: 'bhimadolu', name: 'Bhimadolu', image: bhimadoluImg, badge: 'Head of Branches', badgeIcon: 'star', highlight: 'head', started: '22-04-2024', address: 'Main Head Branch, Bhimadolu, Eluru District, AP', phone: '+91 90630 30366 / +91 79893 06616', timings: 'Mon – Sun · 10:00 AM – 8:00 PM', courses: ['Dance', 'Music', 'Acting', 'Karate'], mapUrl: 'https://share.google/CaVlNLY03zHKiTKAi' },
+  { id: 'dwaraka-tirumala', name: 'Dwaraka Tirumala', image: dwarakaTirumalaImg, badge: 'Cultural Activity Branch', badgeIcon: 'award', highlight: 'cultural', started: '19-02-2026', address: 'Dwaraka Tirumala Branch, Eluru District, AP', phone: '+91 90630 30366 / +91 79893 06616', timings: 'Mon – Sun · 10:00 AM – 8:00 PM', courses: ['Dance', 'Music', 'Acting', 'Karate'], mapUrl: 'https://www.google.com/maps/search/?api=1&query=Rock+Rajesh+Academy+Dwaraka+Tirumala+Andhra+Pradesh' },
+  { id: 'pulla', name: 'Pulla', image: pullaImg, started: '16-02-2025', address: 'Pulla Branch, Eluru District, AP', phone: '+91 90630 30366 / +91 79893 06616', timings: 'Mon – Sun · 10:00 AM – 8:00 PM', courses: ['Dance', 'Music', 'Acting', 'Karate'], mapUrl: 'https://www.google.com/maps/search/?api=1&query=Rock+Rajesh+Academy+Pulla+Andhra+Pradesh' },
+  { id: 'narayanapuram', name: 'Narayanapuram', image: narayanapuramImg, started: '24-04-2026', address: 'Narayanapuram Branch, Eluru District, AP', phone: '+91 90630 30366 / +91 79893 06616', timings: 'Mon – Sun · 10:00 AM – 8:00 PM', courses: ['Dance', 'Music', 'Acting', 'Karate'], mapUrl: 'https://maps.app.goo.gl/AFan4s71A6e8U883A' },
+  { id: 'gundugolunu', name: 'Gundugolunu', image: gundugolunuImg, started: '20-10-2026', address: 'Gundugolunu Branch, Eluru District, AP', phone: '+91 90630 30366 / +91 79893 06616', timings: 'Mon – Sun · 10:00 AM – 8:00 PM', courses: ['Dance', 'Music', 'Acting', 'Karate'], mapUrl: 'https://maps.app.goo.gl/KbXdHUtTx2EBrUqHA?g_st=ac' },
 ];
 
 /* ----------------------------- COURSES ---------------------------- */
@@ -175,13 +213,15 @@ export const courseCategories = {
     eyebrow: 'Dance',
     icon: 'dance',
     image: hero10Img,
+    coverPos: 'center 12%',
     homeImage: hero10Img,
     intro: 'From the timeless grace of classical forms to the energy of western styles – train with masters who bring rhythm, expression and stage presence to every class.',
     courses: [
-      { name: 'Kuchipudi', image: kuchipudiImg, desc: 'The classical dance-drama tradition – footwork, mudras, abhinaya and storytelling through movement.', level: 'Beginner to Advanced', duration: '3 Years', age: '6+ years' },
-      { name: 'Bharatanatyam', image: bharatanatyamImg, desc: 'Foundations of adavus, hastas and expression, building towards a complete arangetram-ready repertoire.', level: 'Beginner to Advanced', duration: '5 Years', age: '6+ years' },
-      { name: 'Western Dance', image: westernDanceImg, desc: 'Hip-hop, freestyle, contemporary and film dance with a focus on stamina, rhythm and confidence.', level: 'All levels', duration: 'Flexible', age: '5+ years' },
-      { name: 'Folk & Film Dance', image: folkDanceImg, desc: 'High-energy folk and cinematic choreography – perfect for annual days, festivals and competitions.', level: 'All levels', duration: 'Flexible', age: '5+ years' },
+      { name: 'Kuchipudi', image: kuchipudiImg, pos: 'center 16%', desc: 'The classical dance-drama tradition – footwork, mudras, abhinaya and storytelling through movement.', level: 'Beginner to Advanced', duration: '3 Years', age: '6+ years' },
+      { name: 'Bharatanatyam', image: bharatanatyamImg, pos: 'center 72%', desc: 'Foundations of adavus, hastas and expression, building towards a complete arangetram-ready repertoire.', level: 'Beginner to Advanced', duration: '5 Years', age: '6+ years' },
+      { name: 'Western Dance', image: westernDanceImg, pos: 'center 15%', desc: 'Hip-hop, freestyle, contemporary and film dance with a focus on stamina, rhythm and confidence.', level: 'All levels', duration: 'Flexible', age: '5+ years' },
+      { name: 'Folk & Film Dance', image: folkDanceImg, pos: 'center 18%', desc: 'High-energy folk and cinematic choreography – perfect for annual days, festivals and competitions.', level: 'All levels', duration: 'Flexible', age: '5+ years' },
+      { name: 'Kolahalam', image: galKolahalamTroupeImg, pos: 'center 25%', desc: 'Traditional festive group dance, rhythmic stick and beat coordination, and vibrant cultural choreography for stage and temple celebrations.', level: 'All levels', duration: 'Flexible', age: '5+ years' },
     ],
   },
   music: {
@@ -189,13 +229,14 @@ export const courseCategories = {
     eyebrow: 'Music',
     icon: 'music',
     image: classicalVocalImg,
+    coverPos: 'center 22%',
     homeImage: classicalVocalImg,
     intro: 'Discover your voice and your instrument. Our music programmes cover classical foundations and contemporary performance for every age.',
     courses: [
-      { name: 'Classical Vocal', image: classicalVocalImg, desc: 'Voice culture, swaras, alankaras and varnams, building a strong classical base.', level: 'Beginner to Advanced', duration: '3 Years', age: '6+ years' },
-      { name: 'Light & Film Music', image: lightFilmMusicImg, desc: 'Devotional, light and film songs with stage microphone technique and performance coaching.', level: 'All levels', duration: 'Flexible', age: '6+ years' },
-      { name: 'Keyboard', image: keyboardImg, desc: 'Notes, chords and songs – from first lessons to playing along with a live band.', level: 'Beginner to Advanced', duration: '2 Years', age: '7+ years' },
-      { name: 'Rhythm & Percussion', image: rhythmPercussionImg, desc: 'Tabla, drums and rhythm patterns that sharpen timing for dancers and musicians alike.', level: 'Beginner to Intermediate', duration: '2 Years', age: '7+ years' },
+      { name: 'Classical Vocal', image: classicalVocalImg, pos: 'center 22%', desc: 'Voice culture, swaras, alankaras and varnams, building a strong classical base.', level: 'Beginner to Advanced', duration: '3 Years', age: '6+ years' },
+      { name: 'Light & Film Music', image: lightFilmMusicImg, pos: 'center 20%', desc: 'Devotional, light and film songs with stage microphone technique and performance coaching.', level: 'All levels', duration: 'Flexible', age: '6+ years' },
+      { name: 'Keyboard', image: keyboardImg, pos: 'center 30%', desc: 'Notes, chords and songs – from first lessons to playing along with a live band.', level: 'Beginner to Advanced', duration: '2 Years', age: '7+ years' },
+      { name: 'Rhythm & Percussion', image: rhythmPercussionImg, pos: 'center 25%', desc: 'Tabla, drums and rhythm patterns that sharpen timing for dancers and musicians alike.', level: 'Beginner to Intermediate', duration: '2 Years', age: '7+ years' },
     ],
   },
   acting: {
@@ -203,13 +244,29 @@ export const courseCategories = {
     eyebrow: 'Acting',
     icon: 'mask',
     image: stageActingImg,
+    coverPos: 'center 18%',
     homeImage: stageActingImg,
     intro: 'Build expression, confidence and screen presence. Our acting classes cover stage, camera and voice for students who dream of the spotlight.',
     courses: [
-      { name: 'Stage Acting', image: stageActingImg, desc: 'Body language, expression, dialogue delivery and live performance for theatre and annual day plays.', level: 'All levels', duration: '1 Year', age: '8+ years' },
-      { name: 'Camera & Film Acting', image: cameraActingImg, desc: 'Screen presence, audition practice, scene work and monologues in front of the camera.', level: 'Intermediate', duration: '1 Year', age: '12+ years' },
-      { name: 'Voice & Expression', image: voiceExpressionImg, desc: 'Voice modulation, diction and emotion – the foundation of every confident performer.', level: 'Beginner', duration: '6 Months', age: '8+ years' },
-      { name: 'Kids Creative Drama', image: kidsDramaImg, desc: 'Play-based drama and storytelling that builds confidence and imagination in young learners.', level: 'Beginner', duration: '6 Months', age: '5–10 years' },
+      { name: 'Stage Acting', image: stageActingImg, pos: 'center 20%', desc: 'Body language, expression, dialogue delivery and live performance for theatre and annual day plays.', level: 'All levels', duration: '1 Year', age: '8+ years' },
+      { name: 'Camera & Film Acting', image: cameraActingImg, pos: 'center 18%', desc: 'Screen presence, audition practice, scene work and monologues in front of the camera.', level: 'Intermediate', duration: '1 Year', age: '12+ years' },
+      { name: 'Voice & Expression', image: voiceExpressionImg, pos: 'center 20%', desc: 'Voice modulation, diction and emotion – the foundation of every confident performer.', level: 'Beginner', duration: '6 Months', age: '8+ years' },
+      { name: 'Kids Creative Drama', image: kidsDramaImg, pos: 'center 18%', desc: 'Play-based drama and storytelling that builds confidence and imagination in young learners.', level: 'Beginner', duration: '6 Months', age: '5–10 years' },
+    ],
+  },
+  karate: {
+    title: 'Karate Courses',
+    eyebrow: 'Karate',
+    icon: 'karate',
+    image: galKarateClassTrainingImg,
+    coverPos: 'center 30%',
+    homeImage: galKarateCertificateGroupImg,
+    intro: 'Recognized Japan Shotokan Karate training building discipline, agility, self-defence and certified colour-belt progression for young learners and youth.',
+    courses: [
+      { name: 'Shotokan Karate', image: galKarateClassTrainingImg, pos: 'center 28%', desc: 'Core stances, blocks, strikes, kata sequences and dojo discipline under certified instructors.', level: 'Beginner to Black Belt', duration: 'Ongoing', age: '5+ years' },
+      { name: 'Colour Belt Grading', image: galKarateBeltCeremonyImg, pos: 'center 26%', desc: 'Structured belt-promotion preparation with official examination, grading tests and belt ceremonies.', level: 'All Belt Levels', duration: '6 Months / Belt', age: '5+ years' },
+      { name: 'Self-Defence', image: galKarateImg, pos: 'center 18%', desc: 'Practical self-defence reflexes, stamina, balance and fitness for school-going students.', level: 'All levels', duration: 'Flexible', age: '6+ years' },
+      { name: 'Kata & Tournaments', image: galKarateCertificateGroupImg, pos: 'center 25%', desc: 'Focused competition training in kata and kumite with certified association recognition.', level: 'Intermediate to Advanced', duration: '1 Year', age: '7+ years' },
     ],
   },
 };
@@ -314,6 +371,7 @@ export const galleryItems = [
   { id: 'winners-14', category: 'Competition Winners', type: 'photo', title: 'Karate Certificate Achievers', image: galKarateCertificateGroupImg, video: null },
   { id: 'winners-15', category: 'Competition Winners', type: 'photo', title: 'Karate Belt Promotion Ceremony', image: galKarateBeltCeremonyImg, video: null },
   { id: 'winners-16', category: 'Competition Winners', type: 'photo', title: 'Karate Martial Arts Batch', image: galKarateClassTrainingImg, video: null },
+  { id: 'winners-17', category: 'Competition Winners', type: 'photo', title: 'Dance Awards 2026 Trophies & Certificates', image: galDanceAwards2026Img, video: null },
 
   // Annual Day
   { id: 'annual-1', category: 'Annual Day', type: 'photo', title: 'Founder Addressing Audience', image: heroTeacherImg, video: null },
@@ -327,11 +385,14 @@ export const galleryItems = [
   { id: 'annual-9', category: 'Annual Day', type: 'photo', title: 'Student Stage Felicitation', image: galStudentShawl2Img, video: null },
   { id: 'annual-10', category: 'Annual Day', type: 'photo', title: 'Annual Day Stage Celebration', image: galStageFelicitationWideImg, video: null },
   { id: 'annual-11', category: 'Annual Day', type: 'photo', title: 'Founder Addressing Felicitation Stage', image: galStageHonourMicImg, video: null },
+  { id: 'annual-12', category: 'Annual Day', type: 'photo', title: 'Kolahalam Stick Dance Troupe', image: galKolahalamTroupeImg, video: null },
 
   // Temple Performances
   { id: 'temple-1', category: 'Temple Performances', type: 'photo', title: 'Temple Gopuram Classical Recital', image: hero10Img, video: null },
   { id: 'temple-2', category: 'Temple Performances', type: 'photo', title: 'Nataraja Temple Sunset Portrait', image: perf01Img, video: null },
   { id: 'temple-3', category: 'Temple Performances', type: 'photo', title: 'Founder & Kuchipudi Stage Offering', image: perf04Img, video: null },
+  { id: 'temple-4', category: 'Temple Performances', type: 'photo', title: 'Kolahalam Cultural Celebration', image: galKolahalamWideImg, video: null },
+  { id: 'temple-5', category: 'Temple Performances', type: 'photo', title: 'Kolahalam Festival Ensemble', image: galKolahalamSquareImg, video: null },
 ];
 
 export const galleryHighlights = [

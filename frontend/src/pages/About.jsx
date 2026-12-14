@@ -1,5 +1,5 @@
 import { Link } from 'react-router-dom';
-import { site, whyUs, pageCovers, aboutGroupPhoto } from '../data/siteData.js';
+import { site, whyUs, pageCovers, pageCoverPositions, aboutGroupPhoto } from '../data/siteData.js';
 import { usePageTitle } from '../hooks.js';
 import PageHero from '../components/PageHero.jsx';
 import Reveal from '../components/Reveal.jsx';
@@ -26,7 +26,7 @@ export default function About() {
   usePageTitle('About Academy');
   return (
     <>
-      <PageHero eyebrow="About us" title="About the Academy" sub="Dance. Music. Acting. One home for performing artists." crumb="About Academy" image={pageCovers.about} />
+      <PageHero eyebrow="About us" title="About the Academy" sub="Dance. Music. Acting. One home for performing artists." crumb="About Academy" image={pageCovers.about} pos={pageCoverPositions.about} />
 
       <section className="section">
         <div className="container split">
@@ -36,7 +36,8 @@ export default function About() {
               alt="Rock Rajesh Academy students, masters and guests on stage"
               icon="dance"
               label="Academy / group photo"
-              ratio="20 / 9"
+              ratio="16 / 9"
+              pos="center 15%"
             />
           </Reveal>
           <Reveal delay={150}>

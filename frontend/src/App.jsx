@@ -26,6 +26,7 @@ export default function App() {
         <Route path="courses/dance" element={<Courses category="dance" />} />
         <Route path="courses/music" element={<Courses category="music" />} />
         <Route path="courses/acting" element={<Courses category="acting" />} />
+        <Route path="courses/karate" element={<Courses category="karate" />} />
         <Route path="branches" element={<Branches />} />
         <Route path="register" element={<Register />} />
         <Route path="login" element={<Login />} />
