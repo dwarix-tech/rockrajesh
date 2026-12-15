@@ -2,9 +2,9 @@ import { useEffect, useLayoutEffect, useState } from 'react';
 import { Link, useOutletContext } from 'react-router-dom';
 import {
   site, stats, courseCategories, achievementHighlights, whyUs,
-  galleryItems, events, heroSlides, heroTeacher, heroClassicalBackdrop, heroAudio, aboutSliderImages,
+  galleryItems, events, heroSlides, heroShowcaseProfiles, heroClassicalBackdrop, heroAudio, aboutSliderImages,
 } from '../data/siteData.js';
-import { usePageTitle, getEventDateParts } from '../hooks.js';
+import { usePageTitle, getEventDateParts, useSwipe } from '../hooks.js';
 import Reveal from '../components/Reveal.jsx';
 import CountUp from '../components/CountUp.jsx';
 import Icon from '../components/Icon.jsx';
@@ -45,6 +45,8 @@ export default function Home() {
   const toggleMusic = outletCtx?.toggleMusic;
 
   const [slideIdx, setSlideIdx] = useState(0);
+  const [profileIdx, setProfileIdx] = useState(0);
+  const [profilePaused, setProfilePaused] = useState(false);
   const [settled, setSettled] = useState(() =>
     typeof window !== 'undefined' && window.matchMedia?.('(prefers-reduced-motion: reduce)').matches
   );
@@ -67,17 +69,36 @@ export default function Home() {
     return () => clearTimeout(timer);
   }, [slideIdx, settled]);
 
+  // Rotate Founder & Academy Leadership portraits once settled
+  useEffect(() => {
+    if (!settled || profilePaused || heroShowcaseProfiles.length <= 1) return undefined;
+    if (typeof window !== 'undefined' && window.matchMedia?.('(prefers-reduced-motion: reduce)').matches) {
+      return undefined;
+    }
+    const timer = setInterval(() => {
+      setProfileIdx((prev) => (prev + 1) % heroShowcaseProfiles.length);
+    }, 3800);
+    return () => clearInterval(timer);
+  }, [settled, profilePaused]);
+
+  const stepProfile = (delta) =>
+    setProfileIdx((prev) => (prev + delta + heroShowcaseProfiles.length) % heroShowcaseProfiles.length);
+  const profileSwipe = useSwipe(() => stepProfile(1), () => stepProfile(-1));
+
   const skipIntro = () => {
     setSlideIdx(heroSlides.length - 1);
+    setProfileIdx(0);
     setSettled(true);
   };
 
   const replayIntro = () => {
     setSlideIdx(0);
+    setProfileIdx(0);
     setSettled(false);
   };
 
   const activeSlide = heroSlides[slideIdx];
+  const activeProfile = heroShowcaseProfiles[profileIdx];
 
   return (
     <>
@@ -255,17 +276,62 @@ export default function Home() {
           </div>
 
           <div className={`hero-right ${settled ? 'visible' : ''}`} aria-hidden={!settled}>
-            <div className="hero-teacher-frame">
+            <div
+              className="hero-teacher-frame"
+              onMouseEnter={() => setProfilePaused(true)}
+              onMouseLeave={() => setProfilePaused(false)}
+              onTouchStart={(e) => { setProfilePaused(true); profileSwipe.onTouchStart(e); }}
+              onTouchEnd={(e) => { profileSwipe.onTouchEnd(e); setProfilePaused(false); }}
+            >
               <div className="hero-teacher-glow" aria-hidden="true" />
-              <img
-                src={heroTeacher.src}
-                alt={heroTeacher.alt}
-                className="hero-teacher-img"
-              />
-              <div className="hero-teacher-badge">
-                <span className="teacher-role">{heroTeacher.role}</span>
-                <strong>{heroTeacher.name}</strong>
-                {heroTeacher.award && <span className="teacher-award">{heroTeacher.award}</span>}
+              <div className="hero-teacher-stage" aria-roledescription="carousel" aria-label="Founder and academy masters">
+                {heroShowcaseProfiles.map((p, i) => (
+                  <img
+                    key={p.name}
+                    src={p.src}
+                    alt={p.alt}
+                    loading={i === 0 ? 'eager' : 'lazy'}
+                    style={{ objectPosition: p.pos || 'center 15%' }}
+                    className={`hero-teacher-img ${i === profileIdx ? 'on' : ''}`}
+                  />
+                ))}
+                <button
+                  type="button"
+                  className="hero-teacher-nav prev"
+                  onClick={() => stepProfile(-1)}
+                  aria-label="Previous leader photo"
+                >
+                  <Icon name="left" size={16} />
+                </button>
+                <button
+                  type="button"
+                  className="hero-teacher-nav next"
+                  onClick={() => stepProfile(1)}
+                  aria-label="Next leader photo"
+                >
+                  <Icon name="right" size={16} />
+                </button>
+              </div>
+              <div className="hero-teacher-badge" aria-live="polite">
+                <div className="teacher-badge-top">
+                  <span className="teacher-role">{activeProfile.role}</span>
+                  <span className="teacher-count">
+                    {String(profileIdx + 1).padStart(2, '0')} / {heroShowcaseProfiles.length}
+                  </span>
+                </div>
+                <strong>{activeProfile.name}</strong>
+                {activeProfile.award && <span className="teacher-award">{activeProfile.award}</span>}
+                <div className="hero-teacher-dots">
+                  {heroShowcaseProfiles.map((p, i) => (
+                    <button
+                      type="button"
+                      key={p.name}
+                      className={i === profileIdx ? 'on' : ''}
+                      onClick={() => setProfileIdx(i)}
+                      aria-label={`Show ${p.name}`}
+                    />
+                  ))}
+                </div>
               </div>
             </div>
           </div>

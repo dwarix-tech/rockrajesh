@@ -80,6 +80,21 @@ import galKolahalamSquareImg from '../../images/gallery/kolahalam-marigold-squar
 import branchesCoverImg from '../../images/covers/branches-roadmap.jpg';
 import contactCoverImg from '../../images/covers/contact-cover.jpg';
 import founderCertImg from '../../images/certificates/founder-certified-dance-teacher.png';
+import facMohiniImg from '../../images/faculty/mohini-joint-secretary.jpg';
+import facRaviKumarImg from '../../images/faculty/dasari-ravi-kumar-advisor.jpg';
+import facSatishKumarImg from '../../images/faculty/mahankali-satish-kumar-karate.jpg';
+import facGayatriImg from '../../images/faculty/kanuri-gayatri-secretary.jpg';
+import facVaralakshmiImg from '../../images/faculty/pasupuleti-varalakshmi-vp.jpg';
+import galActingCoverImg from '../../images/gallery/acting-stage-awards-cover.jpg';
+import galActingExpressionImg from '../../images/gallery/acting-expression-portrait.jpg';
+import galActingTrophyImg from '../../images/gallery/acting-mythology-trophy.jpg';
+import galActingTrophiesGroupImg from '../../images/gallery/acting-stage-trophies-group.jpg';
+import galActingKidsAwardsImg from '../../images/gallery/acting-kids-awards-group.jpg';
+import galJuniorUmbrellaPerfImg from '../../images/gallery/junior-dance-umbrella-performance.jpg';
+import galJuniorUmbrellaHonourImg from '../../images/gallery/junior-dance-umbrellas-honour.jpg';
+import galJuniorAwardsStageImg from '../../images/gallery/junior-dance-awards-stage.jpg';
+import galJuniorMudra1Img from '../../images/gallery/junior-dance-temple-mudra-1.jpg';
+import galJuniorMudra2Img from '../../images/gallery/junior-dance-temple-mudra-2.jpg';
 
 export const site = {
   name: 'Rock Rajesh Academy',
@@ -117,6 +132,57 @@ export const heroTeacher = {
   role: 'Founder & Director',
   alt: 'Rock Rajesh Dance Master addressing the audience on stage',
 };
+
+export const heroShowcaseProfiles = [
+  {
+    src: heroTeacherImg,
+    pos: '52% 14%',
+    alt: 'Rock Rajesh Dance Master addressing the audience on stage',
+    role: 'Founder & Director',
+    name: 'Rock Rajesh Dance Master',
+    award: 'Kalapuraskara Award Grahitha',
+  },
+  {
+    src: facRaviKumarImg,
+    pos: 'center 15%',
+    alt: 'Dasari Ravi Kumar — Film Director & Chief Advisor',
+    role: 'Film Director',
+    name: 'Dasari Ravi Kumar',
+    award: 'Chief Advisor',
+  },
+  {
+    src: facVaralakshmiImg,
+    pos: 'center 15%',
+    alt: 'Pasupuleti Varalakshmi — Vice President',
+    role: 'Academy Leadership',
+    name: 'Pasupuleti Varalakshmi',
+    award: 'Vice President',
+  },
+  {
+    src: facGayatriImg,
+    pos: 'center 15%',
+    alt: 'Kanuri Gayatri — Secretary',
+    role: 'Academy Leadership',
+    name: 'Kanuri Gayatri',
+    award: 'Secretary',
+  },
+  {
+    src: facMohiniImg,
+    pos: 'center 15%',
+    alt: 'Mohini — Joint Secretary',
+    role: 'Academy Leadership',
+    name: 'Mohini',
+    award: 'Joint Secretary',
+  },
+  {
+    src: facSatishKumarImg,
+    pos: 'center 14%',
+    alt: 'Mahankali Satish Kumar — Karate Black Belt 4th Dan & KAI Judge',
+    role: 'Karate Master & Judge',
+    name: 'Mahankali Satish Kumar',
+    award: '4th Dan Black Belt · Karate Association of India Judge',
+  },
+];
 
 export const founderCertificate = {
   title: 'Certificate of Achievement — Certified Dance Teacher',
@@ -222,6 +288,7 @@ export const courseCategories = {
       { name: 'Western Dance', image: westernDanceImg, pos: 'center 15%', desc: 'Hip-hop, freestyle, contemporary and film dance with a focus on stamina, rhythm and confidence.', level: 'All levels', duration: 'Flexible', age: '5+ years' },
       { name: 'Folk & Film Dance', image: folkDanceImg, pos: 'center 18%', desc: 'High-energy folk and cinematic choreography – perfect for annual days, festivals and competitions.', level: 'All levels', duration: 'Flexible', age: '5+ years' },
       { name: 'Kolahalam', image: galKolahalamTroupeImg, pos: 'center 25%', desc: 'Traditional festive group dance, rhythmic stick and beat coordination, and vibrant cultural choreography for stage and temple celebrations.', level: 'All levels', duration: 'Flexible', age: '5+ years' },
+      { name: 'Junior Dance', image: galJuniorUmbrellaPerfImg, pos: 'center 35%', desc: 'Foundational rhythm, playful themed stage choreography, expression, and classical grace specially crafted for young learners.', level: 'Beginner · Kids', duration: 'Flexible', age: '4–10 years' },
     ],
   },
   music: {
@@ -243,15 +310,15 @@ export const courseCategories = {
     title: 'Acting Courses',
     eyebrow: 'Acting',
     icon: 'mask',
-    image: stageActingImg,
-    coverPos: 'center 18%',
+    image: galActingCoverImg,
+    coverPos: 'center 24%',
     homeImage: stageActingImg,
     intro: 'Build expression, confidence and screen presence. Our acting classes cover stage, camera and voice for students who dream of the spotlight.',
     courses: [
-      { name: 'Stage Acting', image: stageActingImg, pos: 'center 20%', desc: 'Body language, expression, dialogue delivery and live performance for theatre and annual day plays.', level: 'All levels', duration: '1 Year', age: '8+ years' },
-      { name: 'Camera & Film Acting', image: cameraActingImg, pos: 'center 18%', desc: 'Screen presence, audition practice, scene work and monologues in front of the camera.', level: 'Intermediate', duration: '1 Year', age: '12+ years' },
-      { name: 'Voice & Expression', image: voiceExpressionImg, pos: 'center 20%', desc: 'Voice modulation, diction and emotion – the foundation of every confident performer.', level: 'Beginner', duration: '6 Months', age: '8+ years' },
-      { name: 'Kids Creative Drama', image: kidsDramaImg, pos: 'center 18%', desc: 'Play-based drama and storytelling that builds confidence and imagination in young learners.', level: 'Beginner', duration: '6 Months', age: '5–10 years' },
+      { name: 'Stage Acting', image: galActingTrophiesGroupImg, pos: 'center 20%', desc: 'Body language, expression, dialogue delivery and live performance for theatre and annual day plays.', level: 'All levels', duration: '1 Year', age: '8+ years' },
+      { name: 'Camera & Film Acting', image: galActingExpressionImg, pos: 'center 18%', desc: 'Screen presence, audition practice, scene work and monologues in front of the camera.', level: 'Intermediate', duration: '1 Year', age: '12+ years' },
+      { name: 'Voice & Expression', image: galActingTrophyImg, pos: 'center 22%', desc: 'Voice modulation, diction and emotion – the foundation of every confident performer.', level: 'Beginner', duration: '6 Months', age: '8+ years' },
+      { name: 'Kids Creative Drama', image: galActingKidsAwardsImg, pos: 'center 22%', desc: 'Play-based drama and storytelling that builds confidence and imagination in young learners.', level: 'Beginner', duration: '6 Months', age: '5–10 years' },
     ],
   },
   karate: {
@@ -273,13 +340,12 @@ export const courseCategories = {
 
 /* ----------------------------- FACULTY ---------------------------- */
 export const faculty = [
-  { name: 'Rock Rajesh Dance Master', role: 'Founder & Director', field: 'Dance', image: heroTeacherImg, founder: true, bio: 'Founder and guiding force of the academy.' },
-  { name: 'Master Name 01', role: 'Kuchipudi Master', field: 'Dance', image: null, bio: 'Short profile to be updated.' },
-  { name: 'Master Name 02', role: 'Bharatanatyam Master', field: 'Dance', image: null, bio: 'Short profile to be updated.' },
-  { name: 'Master Name 03', role: 'Western Dance Master', field: 'Dance', image: null, bio: 'Short profile to be updated.' },
-  { name: 'Master Name 04', role: 'Vocal & Music Master', field: 'Music', image: null, bio: 'Short profile to be updated.' },
-  { name: 'Master Name 05', role: 'Keyboard & Rhythm Master', field: 'Music', image: null, bio: 'Short profile to be updated.' },
-  { name: 'Master Name 06', role: 'Acting Master', field: 'Acting', image: null, bio: 'Short profile to be updated.' },
+  { name: 'Rock Rajesh Dance Master', role: 'Founder & Director', field: 'Dance · Founder', image: heroTeacherImg, pos: '52% 14%', founder: true, bio: 'Kalapuraskara Award Grahitha & Certified Dance Teacher guiding all five academy branches.' },
+  { name: 'Dasari Ravi Kumar', role: 'Film Director · Chief Advisor', field: 'Chief Advisor', image: facRaviKumarImg, pos: 'center 15%', bio: 'Film director and Chief Advisor mentoring dramatic storytelling, screen presence, and academy productions.' },
+  { name: 'Pasupuleti Varalakshmi', role: 'Vice President', field: 'Leadership', image: facVaralakshmiImg, pos: 'center 15%', bio: 'Vice President guiding academy initiatives, cultural programmes, and student encouragement.' },
+  { name: 'Kanuri Gayatri', role: 'Secretary', field: 'Leadership', image: facGayatriImg, pos: 'center 15%', bio: 'Secretary coordinating academy operations, stage events, and regional cultural showcases.' },
+  { name: 'Mohini', role: 'Joint Secretary', field: 'Leadership', image: facMohiniImg, pos: 'center 15%', bio: 'Joint Secretary supporting branch activities, student welfare, and annual cultural celebrations.' },
+  { name: 'Mahankali Satish Kumar', role: 'Karate Black Belt 4th Dan · KAI Judge', field: 'Karate Master', image: facSatishKumarImg, pos: 'center 14%', bio: 'Karate Black Belt 4th Dan and Karate Association of India Judge leading Shotokan Karate grading & training.' },
 ];
 
 /* --------------------------- ACHIEVEMENTS ------------------------- */
@@ -314,7 +380,7 @@ export const certificates = [
 
 /* ------------------------------ GALLERY --------------------------- */
 export const galleryCategories = [
-  'All', 'Kuchipudi', 'Bharatanatyam', 'Western Dance', 'Music', 'Acting',
+  'All', 'Kuchipudi', 'Bharatanatyam', 'Western Dance', 'Junior Dance', 'Music', 'Acting',
   'Competition Winners', 'Annual Day', 'Temple Performances',
 ];
 
@@ -339,6 +405,13 @@ export const galleryItems = [
   { id: 'western-1', category: 'Western Dance', type: 'photo', title: 'Western Dance Choreography', image: westernDanceImg, video: null },
   { id: 'western-2', category: 'Western Dance', type: 'photo', title: 'Folk & Film Stage Energy', image: folkDanceImg, video: null },
 
+  // Junior Dance
+  { id: 'junior-1', category: 'Junior Dance', type: 'photo', title: 'Junior Dance Stage Performance', image: galJuniorUmbrellaPerfImg, video: null },
+  { id: 'junior-2', category: 'Junior Dance', type: 'photo', title: 'Junior Troupe State Awards', image: galJuniorUmbrellaHonourImg, video: null },
+  { id: 'junior-3', category: 'Junior Dance', type: 'photo', title: 'Junior Achievers Certificate Stage', image: galJuniorAwardsStageImg, video: null },
+  { id: 'junior-4', category: 'Junior Dance', type: 'photo', title: 'Junior Classical Posture at Temple', image: galJuniorMudra1Img, video: null },
+  { id: 'junior-5', category: 'Junior Dance', type: 'photo', title: 'Junior Classical Mudra Portrait', image: galJuniorMudra2Img, video: null },
+
   // Music
   { id: 'music-1', category: 'Music', type: 'photo', title: 'Classical Vocal Training', image: classicalVocalImg, video: null },
   { id: 'music-2', category: 'Music', type: 'photo', title: 'Light & Film Music Stage', image: lightFilmMusicImg, video: null },
@@ -353,6 +426,10 @@ export const galleryItems = [
   { id: 'acting-5', category: 'Acting', type: 'photo', title: 'Theatre & Stage Acting', image: stageActingImg, video: null },
   { id: 'acting-6', category: 'Acting', type: 'photo', title: 'Camera & Film Acting', image: cameraActingImg, video: null },
   { id: 'acting-7', category: 'Acting', type: 'photo', title: 'Voice, Expression & Kids Drama', image: kidsDramaImg, video: null },
+  { id: 'acting-8', category: 'Acting', type: 'photo', title: 'Stage Expression Portrait', image: galActingExpressionImg, video: null },
+  { id: 'acting-9', category: 'Acting', type: 'photo', title: 'Character & Costume Acting Honours', image: galActingTrophyImg, video: null },
+  { id: 'acting-10', category: 'Acting', type: 'photo', title: 'Young Performers Trophy Lineup', image: galActingTrophiesGroupImg, video: null },
+  { id: 'acting-11', category: 'Acting', type: 'photo', title: 'Drama & Stage Winners', image: galActingKidsAwardsImg, video: null },
 
   // Competition Winners
   { id: 'winners-1', category: 'Competition Winners', type: 'photo', title: 'State-Level Trophy Winners', image: hero07Img, video: null },
@@ -372,6 +449,7 @@ export const galleryItems = [
   { id: 'winners-15', category: 'Competition Winners', type: 'photo', title: 'Karate Belt Promotion Ceremony', image: galKarateBeltCeremonyImg, video: null },
   { id: 'winners-16', category: 'Competition Winners', type: 'photo', title: 'Karate Martial Arts Batch', image: galKarateClassTrainingImg, video: null },
   { id: 'winners-17', category: 'Competition Winners', type: 'photo', title: 'Dance Awards 2026 Trophies & Certificates', image: galDanceAwards2026Img, video: null },
+  { id: 'winners-18', category: 'Competition Winners', type: 'photo', title: 'State-Level Awards Stage Team', image: galActingCoverImg, video: null },
 
   // Annual Day
   { id: 'annual-1', category: 'Annual Day', type: 'photo', title: 'Founder Addressing Audience', image: heroTeacherImg, video: null },
@@ -410,6 +488,7 @@ const categoryDescriptions = {
   Kuchipudi: 'Classical mudras, abhinaya & studio practice',
   Bharatanatyam: 'Adavus, temple grace & traditional repertoire',
   'Western Dance': 'Hip-hop, freestyle, folk & cinematic energy',
+  'Junior Dance': 'Young dancers, themed props & early classical training',
   Music: 'Classical vocal, film singing, keyboard & percussion',
   Acting: 'Stage theatre, mythological roles & screen acting',
   'Competition Winners': 'State-level trophies, medals & honours',
