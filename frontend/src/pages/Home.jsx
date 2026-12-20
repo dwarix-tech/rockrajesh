@@ -2,7 +2,7 @@ import { useEffect, useLayoutEffect, useState } from 'react';
 import { Link, useOutletContext } from 'react-router-dom';
 import {
   site, stats, courseCategories, achievementHighlights, whyUs,
-  galleryItems, events, heroSlides, heroShowcaseProfiles, heroClassicalBackdrop, heroAudio, aboutSliderImages,
+  galleryItems, events, heroSlides, heroTeacher, faculty, heroClassicalBackdrop, heroAudio, aboutSliderImages,
 } from '../data/siteData.js';
 import { usePageTitle, getEventDateParts, useSwipe } from '../hooks.js';
 import Reveal from '../components/Reveal.jsx';
@@ -45,8 +45,9 @@ export default function Home() {
   const toggleMusic = outletCtx?.toggleMusic;
 
   const [slideIdx, setSlideIdx] = useState(0);
-  const [profileIdx, setProfileIdx] = useState(0);
-  const [profilePaused, setProfilePaused] = useState(false);
+  const [masterIdx, setMasterIdx] = useState(0);
+  const [masterAnim, setMasterAnim] = useState(true);
+  const [masterPaused, setMasterPaused] = useState(false);
   const [settled, setSettled] = useState(() =>
     typeof window !== 'undefined' && window.matchMedia?.('(prefers-reduced-motion: reduce)').matches
   );
@@ -69,36 +70,47 @@ export default function Home() {
     return () => clearTimeout(timer);
   }, [slideIdx, settled]);
 
-  // Rotate Founder & Academy Leadership portraits once settled
+  const mastersList = faculty.filter((f) => !f.founder);
+  const masterTrack = mastersList.length > 3 ? [...mastersList, ...mastersList.slice(0, 3)] : mastersList;
+
   useEffect(() => {
-    if (!settled || profilePaused || heroShowcaseProfiles.length <= 1) return undefined;
+    if (!settled || masterPaused || mastersList.length <= 3) return undefined;
     if (typeof window !== 'undefined' && window.matchMedia?.('(prefers-reduced-motion: reduce)').matches) {
       return undefined;
     }
     const timer = setInterval(() => {
-      setProfileIdx((prev) => (prev + 1) % heroShowcaseProfiles.length);
-    }, 3800);
+      setMasterAnim(true);
+      setMasterIdx((prev) => (prev >= mastersList.length ? 1 : prev + 1));
+    }, 3000);
     return () => clearInterval(timer);
-  }, [settled, profilePaused]);
+  }, [settled, masterPaused, mastersList.length]);
 
-  const stepProfile = (delta) =>
-    setProfileIdx((prev) => (prev + delta + heroShowcaseProfiles.length) % heroShowcaseProfiles.length);
-  const profileSwipe = useSwipe(() => stepProfile(1), () => stepProfile(-1));
+  const stepMasters = (delta) => {
+    if (mastersList.length <= 3) return;
+    setMasterAnim(true);
+    if (delta > 0) {
+      setMasterIdx((prev) => (prev >= mastersList.length ? 1 : prev + 1));
+    } else {
+      setMasterIdx((prev) => (prev <= 0 ? mastersList.length - 1 : prev - 1));
+    }
+  };
+  const mastersSwipe = useSwipe(() => stepMasters(1), () => stepMasters(-1));
 
   const skipIntro = () => {
     setSlideIdx(heroSlides.length - 1);
-    setProfileIdx(0);
+    setMasterAnim(false);
+    setMasterIdx(0);
     setSettled(true);
   };
 
   const replayIntro = () => {
     setSlideIdx(0);
-    setProfileIdx(0);
+    setMasterAnim(false);
+    setMasterIdx(0);
     setSettled(false);
   };
 
   const activeSlide = heroSlides[slideIdx];
-  const activeProfile = heroShowcaseProfiles[profileIdx];
 
   return (
     <>
@@ -276,63 +288,86 @@ export default function Home() {
           </div>
 
           <div className={`hero-right ${settled ? 'visible' : ''}`} aria-hidden={!settled}>
-            <div
-              className="hero-teacher-frame"
-              onMouseEnter={() => setProfilePaused(true)}
-              onMouseLeave={() => setProfilePaused(false)}
-              onTouchStart={(e) => { setProfilePaused(true); profileSwipe.onTouchStart(e); }}
-              onTouchEnd={(e) => { profileSwipe.onTouchEnd(e); setProfilePaused(false); }}
-            >
-              <div className="hero-teacher-glow" aria-hidden="true" />
-              <div className="hero-teacher-stage" aria-roledescription="carousel" aria-label="Founder and academy masters">
-                {heroShowcaseProfiles.map((p, i) => (
-                  <img
-                    key={p.name}
-                    src={p.src}
-                    alt={p.alt}
-                    loading={i === 0 ? 'eager' : 'lazy'}
-                    style={{ objectPosition: p.pos || 'center 15%' }}
-                    className={`hero-teacher-img ${i === profileIdx ? 'on' : ''}`}
-                  />
-                ))}
-                <button
-                  type="button"
-                  className="hero-teacher-nav prev"
-                  onClick={() => stepProfile(-1)}
-                  aria-label="Previous leader photo"
-                >
-                  <Icon name="left" size={16} />
-                </button>
-                <button
-                  type="button"
-                  className="hero-teacher-nav next"
-                  onClick={() => stepProfile(1)}
-                  aria-label="Next leader photo"
-                >
-                  <Icon name="right" size={16} />
-                </button>
-              </div>
-              <div className="hero-teacher-badge" aria-live="polite">
-                <div className="teacher-badge-top">
-                  <span className="teacher-role">{activeProfile.role}</span>
-                  <span className="teacher-count">
-                    {String(profileIdx + 1).padStart(2, '0')} / {heroShowcaseProfiles.length}
-                  </span>
-                </div>
-                <strong>{activeProfile.name}</strong>
-                {activeProfile.award && <span className="teacher-award">{activeProfile.award}</span>}
-                <div className="hero-teacher-dots">
-                  {heroShowcaseProfiles.map((p, i) => (
-                    <button
-                      type="button"
-                      key={p.name}
-                      className={i === profileIdx ? 'on' : ''}
-                      onClick={() => setProfileIdx(i)}
-                      aria-label={`Show ${p.name}`}
+            <div className="hero-right-stack">
+              {/* FOUNDER SPOTLIGHT CARD */}
+              <div className="hero-founder-spotlight">
+                <div
+                  className="hero-spotlight-backdrop"
+                  style={{ backgroundImage: `url(${heroClassicalBackdrop})` }}
+                  aria-hidden="true"
+                />
+                <div className="hero-spotlight-body">
+                  <div className="hero-spotlight-copy">
+                    <span className="hero-spotlight-pill">{heroTeacher.role}</span>
+                    <h2 className="hero-spotlight-name">{heroTeacher.name}</h2>
+                    <p className="hero-spotlight-sub">
+                      {heroTeacher.award} · Visionary Founder
+                    </p>
+                  </div>
+
+                  <div className="hero-spotlight-portrait">
+                    <img
+                      src={heroTeacher.src}
+                      alt={heroTeacher.alt}
+                      loading="eager"
+                      style={{ objectPosition: heroTeacher.pos || '52% 14%' }}
                     />
-                  ))}
+                    <div className="hero-spotlight-fade" aria-hidden="true" />
+                  </div>
+                </div>
+
+                <div className="hero-spotlight-strip">
+                  Leading 5 Branches Across Andhra Pradesh · Established 2024
                 </div>
               </div>
+
+              {mastersList.length > 0 && (
+                <div
+                  className="hero-masters-slider"
+                  onMouseEnter={() => setMasterPaused(true)}
+                  onMouseLeave={() => setMasterPaused(false)}
+                  onTouchStart={(e) => { setMasterPaused(true); mastersSwipe.onTouchStart(e); }}
+                  onTouchEnd={(e) => { mastersSwipe.onTouchEnd(e); setMasterPaused(false); }}
+                  aria-roledescription="carousel"
+                  aria-label="Academy Masters and Leadership"
+                >
+                  <div className="hero-masters-viewport">
+                    <div
+                      className={`hero-masters-track ${masterAnim ? '' : 'no-anim'}`}
+                      style={{ transform: `translate3d(-${masterIdx * (100 / 3)}%, 0, 0)` }}
+                      onTransitionEnd={() => {
+                        if (masterIdx >= mastersList.length) {
+                          setMasterAnim(false);
+                          setMasterIdx(0);
+                        }
+                      }}
+                    >
+                      {masterTrack.map((m, idx) => (
+                        <div className="hero-master-slot" key={`${m.name}-${idx}`}>
+                          <Link
+                            to="/faculty"
+                            className={`hero-master-tile ${idx === masterIdx ? 'lead' : ''}`}
+                          >
+                            <div className="hero-master-photo">
+                              <img
+                                src={m.image}
+                                alt={m.name}
+                                loading="lazy"
+                                style={{ objectPosition: m.pos || 'center 12%' }}
+                              />
+                              <div className="hero-master-photo-fade" aria-hidden="true" />
+                            </div>
+                            <div className="hero-master-info">
+                              <strong>{m.name}</strong>
+                              <span>{m.role}</span>
+                            </div>
+                          </Link>
+                        </div>
+                      ))}
+                    </div>
+                  </div>
+                </div>
+              )}
             </div>
           </div>
         </div>

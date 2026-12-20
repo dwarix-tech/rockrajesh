@@ -1,9 +1,44 @@
 import jwt from 'jsonwebtoken';
 import { env } from '../config/env.js';
 
+const SEVEN_DAYS_MS = 7 * 24 * 60 * 60 * 1000;
+
+export function getCookieOptions() {
+  return {
+    httpOnly: true,
+    sameSite: env.isProd ? 'none' : 'lax',
+    secure: env.isProd,
+    path: '/',
+    maxAge: SEVEN_DAYS_MS,
+  };
+}
+
+export function issueSessionCookie(res, user) {
+  const token = jwt.sign(
+    {
+      sub: user.id,
+      academyId: user.academy_id ?? user.academyId,
+      role: user.role,
+      branchId: user.branch_id ?? user.branchId ?? null,
+    },
+    env.jwtSecret,
+    { expiresIn: '7d' }
+  );
+  res.cookie(env.cookieName, token, getCookieOptions());
+  return token;
+}
+
+export function clearSessionCookie(res) {
+  res.clearCookie(env.cookieName, {
+    httpOnly: true,
+    sameSite: env.isProd ? 'none' : 'lax',
+    secure: env.isProd,
+    path: '/',
+  });
+}
+
 export function requireAuth(req, res, next) {
-  const header = req.headers.authorization || '';
-  const token = header.startsWith('Bearer ') ? header.slice(7).trim() : '';
+  const token = req.cookies?.[env.cookieName];
   if (!token) {
     return res.status(401).json({ error: 'Authentication required' });
   }

@@ -85,6 +85,7 @@ import facRaviKumarImg from '../../images/faculty/dasari-ravi-kumar-advisor.jpg'
 import facSatishKumarImg from '../../images/faculty/mahankali-satish-kumar-karate.jpg';
 import facGayatriImg from '../../images/faculty/kanuri-gayatri-secretary.jpg';
 import facVaralakshmiImg from '../../images/faculty/pasupuleti-varalakshmi-vp.jpg';
+import facSudhakarImg from '../../images/faculty/sri-sudhakar-film-director.jpg';
 import galActingCoverImg from '../../images/gallery/acting-stage-awards-cover.jpg';
 import galActingExpressionImg from '../../images/gallery/acting-expression-portrait.jpg';
 import galActingTrophyImg from '../../images/gallery/acting-mythology-trophy.jpg';
@@ -101,7 +102,7 @@ export const site = {
   tagline: ['Dance', 'Music', 'Acting'],
   logo: '/logo.jpg?v=2', // replace with the second logo when it arrives
   heroImage: null, // e.g. '/images/hero.jpg' – a real student performance photo
-  founder: 'Rock Rajesh Dance Master',
+  founder: 'Sri Rock Rajesh',
   founderAward: 'Kalapuraskara Award Grahitha',
   phone: '+91 90630 30366',
   altPhone: '+91 79893 06616',
@@ -127,66 +128,75 @@ export const heroSlides = [
 
 export const heroTeacher = {
   src: heroTeacherImg,
-  name: 'Rock Rajesh Dance Master',
+  pos: '52% 14%',
+  name: 'Sri Rock Rajesh',
   award: 'Kalapuraskara Award Grahitha',
   role: 'Founder & Director',
-  alt: 'Rock Rajesh Dance Master addressing the audience on stage',
+  alt: 'Sri Rock Rajesh addressing the audience on stage',
 };
 
 export const heroShowcaseProfiles = [
   {
     src: heroTeacherImg,
     pos: '52% 14%',
-    alt: 'Rock Rajesh Dance Master addressing the audience on stage',
+    alt: 'Sri Rock Rajesh addressing the audience on stage',
     role: 'Founder & Director',
-    name: 'Rock Rajesh Dance Master',
+    name: 'Sri Rock Rajesh',
     award: 'Kalapuraskara Award Grahitha',
-  },
-  {
-    src: facRaviKumarImg,
-    pos: 'center 15%',
-    alt: 'Dasari Ravi Kumar — Film Director & Chief Advisor',
-    role: 'Film Director',
-    name: 'Dasari Ravi Kumar',
-    award: 'Chief Advisor',
   },
   {
     src: facVaralakshmiImg,
     pos: 'center 15%',
-    alt: 'Pasupuleti Varalakshmi — Vice President',
+    alt: 'Sri Varalakshmi — Vice President of Rock Rajesh Academy',
     role: 'Academy Leadership',
-    name: 'Pasupuleti Varalakshmi',
-    award: 'Vice President',
+    name: 'Sri Varalakshmi',
+    award: 'Vice President of Rock Rajesh Academy',
   },
   {
     src: facGayatriImg,
     pos: 'center 15%',
-    alt: 'Kanuri Gayatri — Secretary',
+    alt: 'Sri Kanuri Gayatri — Secretary of RRA',
     role: 'Academy Leadership',
-    name: 'Kanuri Gayatri',
-    award: 'Secretary',
+    name: 'Sri Kanuri Gayatri',
+    award: 'Secretary of RRA',
   },
   {
     src: facMohiniImg,
     pos: 'center 15%',
-    alt: 'Mohini — Joint Secretary',
+    alt: 'Sri Mohan — Joint Secretary of RRA',
     role: 'Academy Leadership',
-    name: 'Mohini',
-    award: 'Joint Secretary',
+    name: 'Sri Mohan',
+    award: 'Joint Secretary of RRA',
+  },
+  {
+    src: facRaviKumarImg,
+    pos: 'center 15%',
+    alt: 'Sri Dasari Ravi Kumar — Chief Advisor',
+    role: 'Chief Advisor',
+    name: 'Sri Dasari Ravi Kumar',
+    award: 'Chief Advisor',
+  },
+  {
+    src: facSudhakarImg,
+    pos: 'center 14%',
+    alt: 'Sri Sudhakar — Film Director & Chief Advisor',
+    role: 'Film Director',
+    name: 'Sri Sudhakar',
+    award: 'Film Director · Chief Advisor',
   },
   {
     src: facSatishKumarImg,
     pos: 'center 14%',
-    alt: 'Mahankali Satish Kumar — Karate Black Belt 4th Dan & KAI Judge',
+    alt: 'Sri Mahankali Satish Kumar — Karate Black Belt 4th Dan & KAI Judge',
     role: 'Karate Master & Judge',
-    name: 'Mahankali Satish Kumar',
+    name: 'Sri Mahankali Satish Kumar',
     award: '4th Dan Black Belt · Karate Association of India Judge',
   },
 ];
 
 export const founderCertificate = {
   title: 'Certificate of Achievement — Certified Dance Teacher',
-  recipient: 'Rock Rajesh Dance Master',
+  recipient: 'Sri Rock Rajesh',
   award: 'Kalapuraskara Award Grahitha',
   issuer: 'Qualify (Skill Assessment)',
   certId: 'SC-2026-002987',
@@ -340,12 +350,13 @@ export const courseCategories = {
 
 /* ----------------------------- FACULTY ---------------------------- */
 export const faculty = [
-  { name: 'Rock Rajesh Dance Master', role: 'Founder & Director', field: 'Dance · Founder', image: heroTeacherImg, pos: '52% 14%', founder: true, bio: 'Kalapuraskara Award Grahitha & Certified Dance Teacher guiding all five academy branches.' },
-  { name: 'Dasari Ravi Kumar', role: 'Film Director · Chief Advisor', field: 'Chief Advisor', image: facRaviKumarImg, pos: 'center 15%', bio: 'Film director and Chief Advisor mentoring dramatic storytelling, screen presence, and academy productions.' },
-  { name: 'Pasupuleti Varalakshmi', role: 'Vice President', field: 'Leadership', image: facVaralakshmiImg, pos: 'center 15%', bio: 'Vice President guiding academy initiatives, cultural programmes, and student encouragement.' },
-  { name: 'Kanuri Gayatri', role: 'Secretary', field: 'Leadership', image: facGayatriImg, pos: 'center 15%', bio: 'Secretary coordinating academy operations, stage events, and regional cultural showcases.' },
-  { name: 'Mohini', role: 'Joint Secretary', field: 'Leadership', image: facMohiniImg, pos: 'center 15%', bio: 'Joint Secretary supporting branch activities, student welfare, and annual cultural celebrations.' },
-  { name: 'Mahankali Satish Kumar', role: 'Karate Black Belt 4th Dan · KAI Judge', field: 'Karate Master', image: facSatishKumarImg, pos: 'center 14%', bio: 'Karate Black Belt 4th Dan and Karate Association of India Judge leading Shotokan Karate grading & training.' },
+  { name: 'Sri Rock Rajesh', role: 'Founder & Director', field: 'Dance · Founder', image: heroTeacherImg, pos: '52% 14%', founder: true, bio: 'Kalapuraskara Award Grahitha & Certified Dance Teacher guiding all five academy branches.' },
+  { name: 'Sri Varalakshmi', role: 'Vice President of Rock Rajesh Academy', field: 'Leadership', image: facVaralakshmiImg, pos: 'center 15%', bio: 'Vice President guiding academy initiatives, cultural programmes, and student encouragement.' },
+  { name: 'Sri Kanuri Gayatri', role: 'Secretary of RRA', field: 'Leadership', image: facGayatriImg, pos: 'center 15%', bio: 'Secretary coordinating academy operations, stage events, and regional cultural showcases.' },
+  { name: 'Sri Mohan', role: 'Joint Secretary of RRA', field: 'Leadership', image: facMohiniImg, pos: 'center 15%', bio: 'Joint Secretary supporting branch activities, student welfare, and annual cultural celebrations.' },
+  { name: 'Sri Dasari Ravi Kumar', role: 'Chief Advisor', field: 'Chief Advisor', image: facRaviKumarImg, pos: 'center 15%', bio: 'Chief Advisor mentoring dramatic storytelling, screen presence, and academy productions.' },
+  { name: 'Sri Sudhakar', role: 'Film Director · Chief Advisor', field: 'Chief Advisor', image: facSudhakarImg, pos: 'center 8%', bio: 'Film director & Chief Advisor mentoring camera craft, direction, and stage performance excellence.' },
+  { name: 'Sri Mahankali Satish Kumar', role: 'Karate Black Belt 4th Dan · KAI Judge', field: 'Karate Master', image: facSatishKumarImg, pos: 'center 14%', bio: 'Karate Black Belt 4th Dan and Karate Association of India Judge leading Shotokan Karate grading & training.' },
 ];
 
 /* --------------------------- ACHIEVEMENTS ------------------------- */

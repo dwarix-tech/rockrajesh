@@ -1,22 +1,10 @@
 const API_BASE = (import.meta.env.VITE_API_URL || '').replace(/\/$/, '');
-const TOKEN_KEY = 'rra_token';
 const USER_KEY = 'rra_user';
 
 export function apiUrl(path) {
   if (!path) return '';
   if (/^https?:\/\//i.test(path)) return path;
   return `${API_BASE}${path.startsWith('/') ? path : `/${path}`}`;
-}
-
-export function getToken() {
-  if (typeof window === 'undefined') return '';
-  return window.localStorage.getItem(TOKEN_KEY) || '';
-}
-
-export function setToken(token) {
-  if (typeof window === 'undefined') return;
-  if (token) window.localStorage.setItem(TOKEN_KEY, token);
-  else window.localStorage.removeItem(TOKEN_KEY);
 }
 
 export function getStoredUser() {
@@ -33,28 +21,25 @@ export function setStoredUser(user) {
   if (typeof window === 'undefined') return;
   if (user) window.localStorage.setItem(USER_KEY, JSON.stringify(user));
   else window.localStorage.removeItem(USER_KEY);
+  window.dispatchEvent(new Event('rra-auth-change'));
 }
 
 export function clearSession() {
-  setToken('');
   setStoredUser(null);
 }
 
 export async function apiFetch(path, options = {}) {
-  const token = getToken();
   const isForm = options.body instanceof FormData;
   const headers = { ...(options.headers || {}) };
   if (!isForm && options.body && !headers['Content-Type']) {
     headers['Content-Type'] = 'application/json';
-  }
-  if (token && !headers.Authorization) {
-    headers.Authorization = `Bearer ${token}`;
   }
 
   let res;
   try {
     res = await fetch(apiUrl(path), {
       ...options,
+      credentials: 'include',
       headers,
       body: isForm || typeof options.body === 'string' || !options.body
         ? options.body
@@ -72,4 +57,27 @@ export async function apiFetch(path, options = {}) {
     throw err;
   }
   return data;
+}
+
+export async function fetchCurrentUser() {
+  try {
+    const data = await apiFetch('/api/auth/me');
+    setStoredUser(data.user || null);
+    return data.user || null;
+  } catch (err) {
+    if (err.status === 401) {
+      setStoredUser(null);
+      return null;
+    }
+    throw err;
+  }
+}
+
+export async function logoutSession() {
+  try {
+    await apiFetch('/api/auth/logout', { method: 'POST' });
+  } catch {
+    // Clear local cached state even if server is offline
+  }
+  clearSession();
 }

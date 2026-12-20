@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import { Link, NavLink, useLocation } from 'react-router-dom';
 import { site, tickerUpdates } from '../data/siteData.js';
-import { getToken } from '../api/client.js';
+import { getStoredUser } from '../api/client.js';
 import Icon from './Icon.jsx';
 
 const NAV = [
@@ -34,7 +34,7 @@ const NAV = [
 export default function Navbar({ introActive = false }) {
   const [open, setOpen] = useState(false);
   const [scrolled, setScrolled] = useState(false);
-  const [loggedIn, setLoggedIn] = useState(false);
+  const [user, setUser] = useState(() => getStoredUser());
   const { pathname } = useLocation();
   const [expandedGroup, setExpandedGroup] = useState(() => {
     const match = NAV.find((item) => item.children?.some((c) => pathname.startsWith(c.to)));
@@ -43,10 +43,16 @@ export default function Navbar({ introActive = false }) {
 
   useEffect(() => {
     setOpen(false);
-    setLoggedIn(Boolean(getToken()));
+    setUser(getStoredUser());
     const match = NAV.find((item) => item.children?.some((c) => pathname.startsWith(c.to)));
     if (match) setExpandedGroup(match.label);
   }, [pathname]);
+
+  useEffect(() => {
+    const onAuthChange = () => setUser(getStoredUser());
+    window.addEventListener('rra-auth-change', onAuthChange);
+    return () => window.removeEventListener('rra-auth-change', onAuthChange);
+  }, []);
 
   useEffect(() => {
     if (introActive) setOpen(false);
@@ -157,8 +163,8 @@ export default function Navbar({ introActive = false }) {
         </nav>
 
         <div className="nav-cta">
-          <Link to={loggedIn ? '/portal' : '/login'} className="btn btn-outline btn-sm">
-            <Icon name="lock" size={15} /> {loggedIn ? 'Portal' : 'Login'}
+          <Link to={user ? '/portal' : '/login'} className="btn btn-outline btn-sm">
+            <Icon name="lock" size={15} /> {user ? 'Portal' : 'Login'}
           </Link>
           <Link to="/register" className="btn btn-gold btn-sm">
             Enroll Now
@@ -264,8 +270,8 @@ export default function Navbar({ introActive = false }) {
         </nav>
 
         <div className="drawer-cta">
-          <Link to={loggedIn ? '/portal' : '/login'} className="btn btn-outline" tabIndex={open ? undefined : -1}>
-            {loggedIn ? 'Open Portal' : 'Student Login'}
+          <Link to={user ? '/portal' : '/login'} className="btn btn-outline" tabIndex={open ? undefined : -1}>
+            {user ? 'Open Portal' : 'Student Login'}
           </Link>
           <Link to="/register" className="btn btn-gold" tabIndex={open ? undefined : -1}>Enroll Now</Link>
         </div>

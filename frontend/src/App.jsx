@@ -7,6 +7,9 @@ import Courses from './pages/Courses.jsx';
 import Branches from './pages/Branches.jsx';
 import Register from './pages/Register.jsx';
 import Login from './pages/Login.jsx';
+import AdminLogin from './pages/AdminLogin.jsx';
+import AdminDashboard from './pages/AdminDashboard.jsx';
+import MasterDashboard from './pages/MasterDashboard.jsx';
 import Dashboard from './pages/Dashboard.jsx';
 import Achievements from './pages/Achievements.jsx';
 import Gallery from './pages/Gallery.jsx';
@@ -19,6 +22,12 @@ import NotFound from './pages/NotFound.jsx';
 export default function App() {
   return (
     <Routes>
+      <Route path="admin" element={<AdminDashboard />} />
+      <Route path="admin/dashboard" element={<AdminDashboard />} />
+      <Route path="admin/users" element={<AdminDashboard initialTab="branch-admins" />} />
+      <Route path="master" element={<MasterDashboard />} />
+      <Route path="master/dashboard" element={<MasterDashboard />} />
+      <Route path="portal" element={<Dashboard />} />
       <Route element={<Layout />}>
         <Route index element={<Home />} />
         <Route path="about" element={<About />} />
@@ -30,7 +39,7 @@ export default function App() {
         <Route path="branches" element={<Branches />} />
         <Route path="register" element={<Register />} />
         <Route path="login" element={<Login />} />
-        <Route path="portal" element={<Dashboard />} />
+        <Route path="admin/login" element={<AdminLogin />} />
         <Route path="achievements" element={<Achievements />} />
         <Route path="gallery" element={<Gallery />} />
         <Route path="events" element={<Events />} />

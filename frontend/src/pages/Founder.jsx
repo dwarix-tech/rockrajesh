@@ -23,7 +23,7 @@ export default function Founder() {
     <>
       <PageHero
         eyebrow={`Founder & Director · ${site.founderAward}`}
-        title="Rock Rajesh Dance Master"
+        title={site.founder}
         sub="The vision, the teacher and the heart of the academy."
         crumb="Founder"
         image={pageCovers.founder}

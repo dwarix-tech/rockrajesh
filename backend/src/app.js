@@ -1,23 +1,22 @@
 import express from 'express';
 import cors from 'cors';
 import helmet from 'helmet';
+import cookieParser from 'cookie-parser';
 import multer from 'multer';
 import { env } from './config/env.js';
-import { openDatabase } from './db/client.js';
-import { seedDatabase } from './db/seed.js';
+import { createPool } from './db/pool.js';
+import { createCloudinaryService } from './services/cloudinary.js';
 import { createPhotoUpload } from './middleware/upload.js';
 import { createHealthRouter, createPublicRouter } from './routes/public.js';
-import { createAdmissionsRouter } from './routes/admissions.js';
-import { createEnquiriesRouter } from './routes/enquiries.js';
 import { createAuthRouter } from './routes/auth.js';
-import { createDashboardRouter } from './routes/dashboard.js';
+import { createAdminRouter } from './routes/admin.js';
+import { createMasterRouter } from './routes/master.js';
+import { createEnquiriesRouter } from './routes/enquiries.js';
 
 export function createApp(options = {}) {
-  const dbPath = options.dbPath || env.dbPath;
-  const uploadDir = options.uploadDir || env.uploadDir;
-
-  const db = openDatabase(dbPath);
-  seedDatabase(db);
+  const pool = options.pool || createPool();
+  const photoService = options.photoService || createCloudinaryService();
+  const upload = createPhotoUpload();
 
   const app = express();
   const allowedOrigins = String(options.corsOrigin || env.corsOrigin)
@@ -35,18 +34,17 @@ export function createApp(options = {}) {
       }
       return cb(new Error('Origin not allowed by CORS'));
     },
+    credentials: true,
   }));
+  app.use(cookieParser());
   app.use(express.json({ limit: '1mb' }));
-  app.use('/uploads', express.static(uploadDir));
 
-  const upload = createPhotoUpload(uploadDir);
-
-  app.use('/api', createHealthRouter(db));
-  app.use('/api', createPublicRouter(db));
-  app.use('/api/admissions', createAdmissionsRouter(db, upload, uploadDir));
-  app.use('/api/enquiries', createEnquiriesRouter(db));
-  app.use('/api/auth', createAuthRouter(db));
-  app.use('/api/dashboard', createDashboardRouter(db));
+  app.use('/api', createHealthRouter(pool));
+  app.use('/api', createPublicRouter(pool));
+  app.use('/api/auth', createAuthRouter(pool, upload, photoService));
+  app.use('/api/admin', createAdminRouter(pool));
+  app.use('/api/master', createMasterRouter(pool));
+  app.use('/api/enquiries', createEnquiriesRouter(pool));
 
   app.use('/api/*', (_req, res) => {
     res.status(404).json({ error: 'API endpoint not found' });
@@ -62,5 +60,5 @@ export function createApp(options = {}) {
     return res.status(500).json({ error: 'Internal server error' });
   });
 
-  return { app, db };
+  return { app, pool };
 }

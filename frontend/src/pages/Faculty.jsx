@@ -10,7 +10,12 @@ export default function Faculty() {
   return (
     <>
       <PageHero eyebrow="Our teachers & leadership" title="Masters & Faculty" sub="Our founder, advisory leadership, and experienced masters who inspire and guide every student." crumb="Masters & Faculty" image={pageCovers.faculty} pos={pageCoverPositions.faculty} />
-      <section className="section">
+      <section className="section faculty-wall">
+        <div
+          className="faculty-wall-bg"
+          style={{ backgroundImage: `url(${pageCovers.testimonials})` }}
+          aria-hidden="true"
+        />
         <div className="container grid g3">
           {faculty.map((f, i) => (
             <Reveal delay={(i % 3) * 90} key={f.name}>

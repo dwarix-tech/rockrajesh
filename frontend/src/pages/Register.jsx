@@ -1,19 +1,33 @@
 import { useEffect, useState } from 'react';
-import { useSearchParams } from 'react-router-dom';
-import { branches, courseCategories, pageCovers, pageCoverPositions } from '../data/siteData.js';
-import { apiFetch, apiUrl } from '../api/client.js';
+import { Link, useSearchParams } from 'react-router-dom';
+import { branches as fallbackBranches } from '../data/siteData.js';
+import { apiFetch } from '../api/client.js';
 import { usePageTitle } from '../hooks.js';
-import PageHero from '../components/PageHero.jsx';
 import Icon from '../components/Icon.jsx';
 
-const allCourses = Object.values(courseCategories).flatMap((c) =>
-  c.courses.map((x) => ({ group: c.eyebrow, name: x.name }))
-);
-
-const empty = {
-  fullName: '', dob: '', gender: '', parentName: '', relation: '', mobile: '',
-  altMobile: '', email: '', address: '', branch: '', course: '', notes: '',
+const emptyForm = {
+  branch_id: '',
+  full_name: '',
+  mobile_number: '',
+  email: '',
+  password: '',
+  confirmPassword: '',
+  gender: '',
+  date_of_birth: '',
+  guardian_name: '',
+  guardian_rel: '',
+  alt_mobile: '',
+  address: '',
+  joining_date: '',
+  specialization: '',
 };
+
+const FALLBACK_BRANCH_OPTIONS = fallbackBranches.map((b, idx) => ({
+  id: idx + 1,
+  slug: b.id,
+  name: b.name,
+  base_code: (idx + 1) * 1000,
+}));
 
 function Field({ id, label, children, full, error }) {
   return (
@@ -26,33 +40,46 @@ function Field({ id, label, children, full, error }) {
 }
 
 export default function Register() {
-  usePageTitle('Online Registration');
+  usePageTitle('Registration');
   const [params] = useSearchParams();
-  const [form, setForm] = useState({
-    ...empty,
-    branch: params.get('branch') || '',
-    course: params.get('course') || '',
-  });
+  const [regType, setRegType] = useState('student'); // 'student' | 'master'
+  const [branchOptions, setBranchOptions] = useState([]);
+  const [form, setForm] = useState(emptyForm);
   const [photo, setPhoto] = useState(null);
   const [photoFile, setPhotoFile] = useState(null);
   const [errors, setErrors] = useState({});
   const [submitError, setSubmitError] = useState('');
   const [submitting, setSubmitting] = useState(false);
-  const [done, setDone] = useState(null);
+  const [createdUser, setCreatedUser] = useState(null);
+  const [copied, setCopied] = useState(false);
 
   useEffect(() => {
-    const branchParam = params.get('branch') || '';
-    const courseParam = params.get('course') || '';
-    if (branchParam || courseParam) {
-      setForm((f) => ({
-        ...f,
-        branch: branchParam || f.branch,
-        course: courseParam || f.course,
-      }));
-    }
+    let active = true;
+    apiFetch('/api/branches')
+      .then((data) => {
+        if (!active) return;
+        const rows = data.branches || [];
+        setBranchOptions(rows);
+        const branchParam = (params.get('branch') || '').toLowerCase();
+        if (branchParam && rows.length) {
+          const match = rows.find((r) =>
+            r.name.toLowerCase().replace(/\s+/g, '-') === branchParam ||
+            String(r.id) === branchParam
+          );
+          if (match) setForm((f) => ({ ...f, branch_id: String(match.id) }));
+        }
+      })
+      .catch(() => {
+        if (active) setBranchOptions(FALLBACK_BRANCH_OPTIONS);
+      });
+    return () => { active = false; };
   }, [params]);
 
-  const set = (k) => (e) => setForm((f) => ({ ...f, [k]: e.target.value }));
+  const set = (k) => (e) => {
+    const val = e.target.value;
+    setForm((f) => ({ ...f, [k]: val }));
+    if (errors[k]) setErrors((prev) => ({ ...prev, [k]: '' }));
+  };
 
   const onPhoto = (e) => {
     const file = e.target.files && e.target.files[0];
@@ -63,161 +90,278 @@ export default function Register() {
     reader.readAsDataURL(file);
   };
 
+  const switchTab = (next) => {
+    setRegType(next);
+    setErrors({});
+    setSubmitError('');
+  };
+
   const submit = async (e) => {
     e.preventDefault();
     setSubmitError('');
     const err = {};
-    if (!form.fullName.trim()) err.fullName = 'Please enter the student’s full name';
-    if (!form.dob) err.dob = 'Date of birth is required';
-    if (!form.parentName.trim()) err.parentName = 'Parent / guardian name is required';
-    if (!/^[6-9]\d{9}$/.test(form.mobile.trim())) err.mobile = 'Enter a valid 10-digit mobile number';
-    if (!form.address.trim()) err.address = 'Address is required';
-    if (!form.branch) err.branch = 'Please select a branch';
-    if (!form.course) err.course = 'Please select a course';
+    if (!form.branch_id) err.branch_id = 'Please select a branch';
+    if (!form.full_name.trim() || form.full_name.trim().length < 2) err.full_name = 'Full name is required';
+    if (!/^[6-9]\d{9}$/.test(form.mobile_number.trim())) err.mobile_number = 'Enter a valid 10-digit mobile number';
+    if (form.email.trim() && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(form.email.trim())) err.email = 'Enter a valid email address';
+    if (!form.password || form.password.length < 6) err.password = 'Password must be at least 6 characters';
+    if (form.password !== form.confirmPassword) err.confirmPassword = 'Passwords do not match';
+    if (regType === 'student' && form.alt_mobile.trim() && !/^[6-9]\d{9}$/.test(form.alt_mobile.trim())) {
+      err.alt_mobile = 'Enter a valid 10-digit alternate mobile';
+    }
+
     setErrors(err);
     if (Object.keys(err).length) return;
 
     setSubmitting(true);
     try {
       const payload = new FormData();
-      Object.entries(form).forEach(([k, v]) => {
-        if (v) payload.append(k, v);
-      });
+      payload.append('branch_id', form.branch_id);
+      payload.append('full_name', form.full_name.trim());
+      payload.append('mobile_number', form.mobile_number.trim());
+      payload.append('password', form.password);
+      if (form.email.trim()) payload.append('email', form.email.trim());
+      if (form.joining_date) payload.append('joining_date', form.joining_date);
+
+      if (regType === 'student') {
+        if (form.gender) payload.append('gender', form.gender);
+        if (form.date_of_birth) payload.append('date_of_birth', form.date_of_birth);
+        if (form.guardian_name.trim()) payload.append('guardian_name', form.guardian_name.trim());
+        if (form.guardian_rel) payload.append('guardian_rel', form.guardian_rel);
+        if (form.alt_mobile.trim()) payload.append('alt_mobile', form.alt_mobile.trim());
+        if (form.address.trim()) payload.append('address', form.address.trim());
+      } else if (form.specialization.trim()) {
+        payload.append('specialization', form.specialization.trim());
+      }
+
       if (photoFile) {
         payload.append('photo', photoFile);
       }
 
-      const data = await apiFetch('/api/admissions', { method: 'POST', body: payload });
-      const adm = data.admission;
-      setDone({
-        ref: adm.refNo,
-        name: adm.fullName,
-        branch: adm.branchName,
-        course: adm.course,
-        photoUrl: adm.photoUrl ? apiUrl(adm.photoUrl) : null,
-      });
+      const endpoint = regType === 'master' ? '/api/auth/register/master' : '/api/auth/register/student';
+      const data = await apiFetch(endpoint, { method: 'POST', body: payload });
+      setCreatedUser(data.user);
+      setCopied(false);
       window.scrollTo({ top: 0, behavior: 'smooth' });
     } catch (error) {
       if (error.fields) setErrors(error.fields);
-      setSubmitError(error.message || 'Unable to submit registration');
+      setSubmitError(error.message || 'Unable to complete registration');
     } finally {
       setSubmitting(false);
     }
   };
 
   const reset = () => {
-    setForm(empty);
+    setForm(emptyForm);
     setPhoto(null);
     setPhotoFile(null);
-    setDone(null);
+    setCreatedUser(null);
     setErrors({});
     setSubmitError('');
   };
 
+  const copyId = async () => {
+    if (!createdUser?.academyId || !navigator?.clipboard) return;
+    try {
+      await navigator.clipboard.writeText(createdUser.academyId);
+      setCopied(true);
+    } catch {
+      // Ignore clipboard failures on non-HTTPS origins
+    }
+  };
+
   return (
-    <>
-      <PageHero eyebrow="Join us" title="Online Student Registration" sub="Fill in the form below and our team will confirm your admission." crumb="Registration" image={pageCovers.register} pos={pageCoverPositions.register} />
-      <section className="section">
-        <div className="container narrow">
-          {done ? (
+    <section className="section no-hero">
+      <div className="container narrow">
+        <div className="section-head" style={{ marginBottom: 28 }}>
+          <span className="eyebrow">Join Us</span>
+          <h1>Academy Registration</h1>
+          <p className="lead">
+            Register as a Student / Parent or Instructor (Master) to receive your unique Rock Rajesh Academy ID.
+          </p>
+        </div>
+        {createdUser ? (
             <div className="success-box card">
               <span className="success-icon"><Icon name="check" size={34} /></span>
-              <h2>Application Received!</h2>
-              <p>Thank you, <strong>{done.name}</strong>. Your registration request for <strong>{done.course}</strong> at <strong>{done.branch}</strong> branch has been noted.</p>
-              <div className="ref-box">Reference No: <strong>{done.ref}</strong></div>
-              <p className="muted">Your application has been saved with our admissions desk. Keep your Reference No for portal tracking and branch confirmation.</p>
-              <button type="button" className="btn btn-gold" onClick={reset}>Register Another Student</button>
+              <h2>Registration Successful!</h2>
+              <p>
+                Welcome, <strong>{createdUser.fullName}</strong>! Your{' '}
+                <strong>{createdUser.role === 'master' ? 'Master (Instructor)' : 'Student / Parent'}</strong>{' '}
+                account at <strong>{createdUser.branchName}</strong> branch has been created.
+              </p>
+
+              <div className="id-highlight-box">
+                <small>Your Unique Academy ID (Save this for Login)</small>
+                <div className="id-code-row">
+                  <strong>{createdUser.academyId}</strong>
+                  <button type="button" className="btn btn-outline btn-sm" onClick={copyId}>
+                    {copied ? 'Copied!' : 'Copy ID'}
+                  </button>
+                </div>
+              </div>
+
+              <div className="chip-row center">
+                <span className="chip">Status: {createdUser.status.replace('_', ' ')}</span>
+                <span className="chip">Mobile: {createdUser.mobileNumber}</span>
+              </div>
+
+              <p className="muted">
+                You can now sign in on the login page using either your mobile number ({createdUser.mobileNumber})
+                or your Academy ID ({createdUser.academyId}).
+              </p>
+
+              <div className="btn-row center">
+                <Link to="/login" className="btn btn-gold">Go to Login</Link>
+                <button type="button" className="btn btn-outline" onClick={reset}>Register Another</button>
+              </div>
             </div>
           ) : (
             <form className="form card pad" onSubmit={submit} noValidate>
-              <h3 className="form-h">Student Details</h3>
+              <div className="tabs reg-role-tabs" role="tablist" aria-label="Account type">
+                <button
+                  type="button"
+                  role="tab"
+                  aria-selected={regType === 'student'}
+                  className={regType === 'student' ? 'on' : ''}
+                  onClick={() => switchTab('student')}
+                >
+                  Student / Parent Registration
+                </button>
+                <button
+                  type="button"
+                  role="tab"
+                  aria-selected={regType === 'master'}
+                  className={regType === 'master' ? 'on' : ''}
+                  onClick={() => switchTab('master')}
+                >
+                  Master (Instructor) Registration
+                </button>
+              </div>
+
+              <h3 className="form-h">Photo &amp; Account Credentials</h3>
               <div className="photo-row">
                 <div className="photo-box">
-                  {photo ? <img src={photo} alt="Student preview" /> : <Icon name="user" size={40} />}
+                  {photo ? <img src={photo} alt="Preview" /> : <Icon name="user" size={40} />}
                 </div>
-                <label className="btn btn-outline btn-sm upload-btn">
-                  <Icon name="upload" size={16} /> Upload Photo
-                  <input type="file" accept="image/*" onChange={onPhoto} hidden />
-                </label>
-              </div>
-              <div className="field-grid">
-                <Field id="fullName" error={errors.fullName} label="Full Name *" full>
-                  <input id="fullName" value={form.fullName} onChange={set('fullName')} placeholder="Student’s full name" />
-                </Field>
-                <Field id="dob" error={errors.dob} label="Date of Birth *">
-                  <input id="dob" type="date" value={form.dob} onChange={set('dob')} />
-                </Field>
-                <Field id="gender" error={errors.gender} label="Gender">
-                  <select id="gender" value={form.gender} onChange={set('gender')}>
-                    <option value="">Select</option>
-                    <option>Female</option>
-                    <option>Male</option>
-                    <option>Other</option>
-                  </select>
-                </Field>
+                <div className="photo-actions">
+                  <label className="btn btn-outline btn-sm upload-btn">
+                    <Icon name="upload" size={16} /> Upload Photo
+                    <input type="file" accept="image/*" onChange={onPhoto} hidden />
+                  </label>
+                  <label className="btn btn-outline btn-sm upload-btn">
+                    <Icon name="image" size={16} /> Take Camera Photo
+                    <input type="file" accept="image/*" capture="user" onChange={onPhoto} hidden />
+                  </label>
+                </div>
               </div>
 
-              <h3 className="form-h">Parent / Guardian</h3>
               <div className="field-grid">
-                <Field id="parentName" error={errors.parentName} label="Parent / Guardian Name *">
-                  <input id="parentName" value={form.parentName} onChange={set('parentName')} />
-                </Field>
-                <Field id="relation" error={errors.relation} label="Relationship">
-                  <select id="relation" value={form.relation} onChange={set('relation')}>
-                    <option value="">Select</option>
-                    <option>Father</option>
-                    <option>Mother</option>
-                    <option>Guardian</option>
-                  </select>
-                </Field>
-                <Field id="mobile" error={errors.mobile} label="Mobile Number *">
-                  <input id="mobile" inputMode="numeric" maxLength={10} value={form.mobile} onChange={set('mobile')} placeholder="10-digit number" />
-                </Field>
-                <Field id="altMobile" error={errors.altMobile} label="Alternate Number">
-                  <input id="altMobile" inputMode="numeric" maxLength={10} value={form.altMobile} onChange={set('altMobile')} />
-                </Field>
-                <Field id="email" error={errors.email} label="Email (optional)" full>
-                  <input id="email" type="email" value={form.email} onChange={set('email')} />
-                </Field>
-                <Field id="address" error={errors.address} label="Address *" full>
-                  <textarea id="address" rows={3} value={form.address} onChange={set('address')} />
-                </Field>
-              </div>
-
-              <h3 className="form-h">Course & Branch</h3>
-              <div className="field-grid">
-                <Field id="branch" error={errors.branch} label="Branch *">
-                  <select id="branch" value={form.branch} onChange={set('branch')}>
+                <Field id="branch_id" error={errors.branch_id} label="Branch *">
+                  <select id="branch_id" value={form.branch_id} onChange={set('branch_id')}>
                     <option value="">Select branch</option>
-                    {branches.map((b) => <option key={b.id} value={b.id}>{b.name}</option>)}
-                  </select>
-                </Field>
-                <Field id="course" error={errors.course} label="Course *">
-                  <select id="course" value={form.course} onChange={set('course')}>
-                    <option value="">Select course</option>
-                    {Object.values(courseCategories).map((cat) => (
-                      <optgroup key={cat.eyebrow} label={cat.eyebrow}>
-                        {allCourses.filter((x) => x.group === cat.eyebrow).map((x) => (
-                          <option key={x.name}>{x.name}</option>
-                        ))}
-                      </optgroup>
+                    {branchOptions.map((b) => (
+                      <option key={b.id} value={b.id}>
+                        {b.name} ({b.base_code})
+                      </option>
                     ))}
                   </select>
                 </Field>
-                <Field id="notes" error={errors.notes} label="Anything else we should know?" full>
-                  <textarea id="notes" rows={3} value={form.notes} onChange={set('notes')} />
+                <Field id="full_name" error={errors.full_name} label="Full Name *">
+                  <input id="full_name" value={form.full_name} onChange={set('full_name')} placeholder="Full legal name" />
+                </Field>
+                <Field id="mobile_number" error={errors.mobile_number} label="Mobile Number *">
+                  <input
+                    id="mobile_number"
+                    inputMode="numeric"
+                    maxLength={10}
+                    value={form.mobile_number}
+                    onChange={set('mobile_number')}
+                    placeholder="10-digit mobile number"
+                  />
+                </Field>
+                <Field id="email" error={errors.email} label="Email (optional)">
+                  <input id="email" type="email" value={form.email} onChange={set('email')} placeholder="name@example.com" />
+                </Field>
+                <Field id="password" error={errors.password} label="Create Password *">
+                  <input id="password" type="password" value={form.password} onChange={set('password')} placeholder="Minimum 6 characters" />
+                </Field>
+                <Field id="confirmPassword" error={errors.confirmPassword} label="Confirm Password *">
+                  <input id="confirmPassword" type="password" value={form.confirmPassword} onChange={set('confirmPassword')} placeholder="Re-enter password" />
                 </Field>
               </div>
 
+              {regType === 'student' ? (
+                <>
+                  <h3 className="form-h">Student &amp; Parent Details (Optional)</h3>
+                  <div className="field-grid">
+                    <Field id="date_of_birth" error={errors.date_of_birth} label="Date of Birth">
+                      <input id="date_of_birth" type="date" value={form.date_of_birth} onChange={set('date_of_birth')} />
+                    </Field>
+                    <Field id="gender" error={errors.gender} label="Gender">
+                      <select id="gender" value={form.gender} onChange={set('gender')}>
+                        <option value="">Select</option>
+                        <option value="Female">Female</option>
+                        <option value="Male">Male</option>
+                        <option value="Other">Other</option>
+                      </select>
+                    </Field>
+                    <Field id="guardian_name" error={errors.guardian_name} label="Parent / Guardian Name">
+                      <input id="guardian_name" value={form.guardian_name} onChange={set('guardian_name')} />
+                    </Field>
+                    <Field id="guardian_rel" error={errors.guardian_rel} label="Relationship">
+                      <select id="guardian_rel" value={form.guardian_rel} onChange={set('guardian_rel')}>
+                        <option value="">Select</option>
+                        <option value="Father">Father</option>
+                        <option value="Mother">Mother</option>
+                        <option value="Guardian">Guardian</option>
+                      </select>
+                    </Field>
+                    <Field id="alt_mobile" error={errors.alt_mobile} label="Alternate Mobile">
+                      <input id="alt_mobile" inputMode="numeric" maxLength={10} value={form.alt_mobile} onChange={set('alt_mobile')} />
+                    </Field>
+                    <Field id="joining_date" error={errors.joining_date} label="Preferred Joining Date">
+                      <input id="joining_date" type="date" value={form.joining_date} onChange={set('joining_date')} />
+                    </Field>
+                    <Field id="address" error={errors.address} label="Address" full>
+                      <textarea id="address" rows={3} value={form.address} onChange={set('address')} />
+                    </Field>
+                  </div>
+                </>
+              ) : (
+                <>
+                  <h3 className="form-h">Instructor Profile Details (Optional)</h3>
+                  <div className="field-grid">
+                    <Field id="specialization" error={errors.specialization} label="Specialization">
+                      <input
+                        id="specialization"
+                        value={form.specialization}
+                        onChange={set('specialization')}
+                        placeholder="e.g. Kuchipudi, Western Dance, Vocal, Karate"
+                      />
+                    </Field>
+                    <Field id="joining_date" error={errors.joining_date} label="Joining Date">
+                      <input id="joining_date" type="date" value={form.joining_date} onChange={set('joining_date')} />
+                    </Field>
+                  </div>
+                </>
+              )}
+
               {submitError && <div className="err-box">{submitError}</div>}
+
               <button type="submit" className="btn btn-gold btn-block" disabled={submitting}>
-                {submitting ? 'Submitting Registration...' : 'Submit Registration'}
+                {submitting
+                  ? 'Creating Account...'
+                  : regType === 'master'
+                    ? 'Register as Master'
+                    : 'Register Student / Parent'}
               </button>
-              <p className="form-note">By submitting, you agree to be contacted by the academy regarding admission.</p>
+
+              <p className="form-note">
+                Already registered? <Link to="/login">Login with Mobile Number or Academy ID</Link>
+              </p>
             </form>
           )}
-        </div>
-      </section>
-    </>
+      </div>
+    </section>
   );
 }
