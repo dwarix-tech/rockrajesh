@@ -40,6 +40,8 @@ const PATHS = {
   home: 'M3 10.5L12 3l9 7.5V20a1 1 0 0 1-1 1h-5.5v-6h-5v6H4a1 1 0 0 1-1-1z',
   book: 'M4 5.5A2.5 2.5 0 0 1 6.5 3H20v18H6.5A2.5 2.5 0 0 1 4 18.5z M4 18.5A2.5 2.5 0 0 1 6.5 16H20',
   idcard: 'M3 5h18v14H3z M7 10a2 2 0 1 0 4 0 2 2 0 0 0-4 0 M6 15.5c.8-1.5 5.2-1.5 6 0 M14.5 10h4 M14.5 13.5h3',
+  download: 'M12 4v12 M7 11l5 5 5-5 M4 20h16',
+  printer: 'M6 9V4h12v5 M6 18H4a2 2 0 0 1-2-2v-5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2h-2 M6 14h12v6H6z',
 };
 
 export default function Icon({ name, size = 20, className = '' }) {

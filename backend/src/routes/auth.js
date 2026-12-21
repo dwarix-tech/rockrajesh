@@ -3,6 +3,7 @@ import bcrypt from 'bcryptjs';
 import { withTransaction } from '../db/pool.js';
 import { clearSessionCookie, issueSessionCookie, requireAuth } from '../middleware/auth.js';
 import { generateAcademyId } from '../utils/academyId.js';
+import { buildWhatsAppLink, registrationSubmittedMessage } from '../services/whatsapp.js';
 import {
   checkDuplicates,
   cleanOptionalDate,
@@ -91,14 +92,16 @@ export function createAuthRouter(pool, upload, photoService) {
         userRow.branch_code = branch.base_code;
 
         let profile = null;
+        let enrollments = [];
         if (fixedRole === 'student_parent') {
           const profRes = await client.query(
             `INSERT INTO student_profiles (
-               user_id, gender, date_of_birth, guardian_name, guardian_rel, alt_mobile, address, joining_date
-             ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
-             RETURNING gender, date_of_birth, guardian_name, guardian_rel, alt_mobile, address, joining_date`,
+               user_id, student_name, gender, date_of_birth, guardian_name, guardian_rel, alt_mobile, address, joining_date
+             ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)
+             RETURNING student_name, gender, date_of_birth, guardian_name, guardian_rel, alt_mobile, address, joining_date`,
             [
               userRow.id,
+              data.fullName,
               cleanOptionalText(body.gender),
               cleanOptionalDate(body.date_of_birth ?? body.dob),
               cleanOptionalText(body.guardian_name ?? body.guardianName ?? body.parentName),
@@ -109,6 +112,29 @@ export function createAuthRouter(pool, upload, photoService) {
             ]
           );
           profile = profRes.rows[0];
+
+          const selectedCourse = cleanOptionalText(
+            body.specialization ?? body.course_name ?? body.courseName ?? body.course
+          );
+          if (selectedCourse) {
+            const enRes = await client.query(
+              `INSERT INTO student_enrollments (student_user_id, branch_id, course_name, status, enrolled_at)
+               VALUES ($1, $2, $3, 'active', $4)
+               RETURNING id, course_name, status, enrolled_at`,
+              [
+                userRow.id,
+                branch.id,
+                selectedCourse,
+                cleanOptionalDate(body.joining_date ?? body.joiningDate) || new Date().toISOString().slice(0, 10),
+              ]
+            );
+            enrollments = enRes.rows.map((e) => ({
+              id: e.id,
+              courseName: e.course_name,
+              status: e.status,
+              enrolledAt: e.enrolled_at,
+            }));
+          }
         } else {
           const profRes = await client.query(
             `INSERT INTO master_profiles (user_id, specialization, joining_date)
@@ -123,12 +149,27 @@ export function createAuthRouter(pool, upload, photoService) {
           profile = profRes.rows[0];
         }
 
-        return serializeUser(userRow, profile);
+        const serialized = serializeUser(userRow, profile);
+        if (fixedRole === 'student_parent') {
+          serialized.enrollments = enrollments;
+          serialized.specialization = enrollments[0]?.courseName || null;
+        }
+        return serialized;
       });
+
+      const whatsappUrl = buildWhatsAppLink(
+        created.mobileNumber,
+        registrationSubmittedMessage({
+          fullName: created.fullName,
+          academyId: created.academyId,
+          branchName: created.branchName || 'Academy',
+        })
+      );
 
       return res.status(201).json({
         message: 'Registration completed successfully',
         user: created,
+        whatsappUrl,
       });
     } catch (err) {
       await photoService.deletePhoto(uploaded.photoPublicId);
@@ -213,7 +254,7 @@ export function createAuthRouter(pool, upload, photoService) {
       let profile = null;
       if (row.role === 'student_parent') {
         const p = await pool.query(
-          `SELECT gender, date_of_birth, guardian_name, guardian_rel, alt_mobile, address, joining_date
+          `SELECT student_name, gender, date_of_birth, guardian_name, guardian_rel, alt_mobile, address, joining_date
            FROM student_profiles WHERE user_id = $1 LIMIT 1`,
           [row.id]
         );

@@ -5,16 +5,22 @@ import { issueSessionCookie, requireAuth, requireRole } from '../middleware/auth
 import { generateAcademyId } from '../utils/academyId.js';
 import {
   checkDuplicates,
+  cleanOptionalDate,
+  cleanOptionalText,
   findBranchById,
   mapUniqueError,
   serializeUser,
   validateBaseRegistration,
 } from '../utils/users.js';
+import { createOrUpdateFeePlanAndAdvance, toIsoDate } from '../services/billing.js';
+import { admissionApprovedMessage, buildWhatsAppLink } from '../services/whatsapp.js';
+import { applyStudentEnrollmentSetup, createAdminPhase2Router, normalizeCoursesInput } from './adminPhase2.js';
 
 const ADMIN_PROVISION_ROLES = new Set(['branch_admin', 'super_admin']);
 
 export function createAdminRouter(pool) {
   const router = Router();
+  router.use(createAdminPhase2Router(pool));
 
   // Isolated admin login: only super_admin and branch_admin
   router.post('/login', async (req, res, next) => {
@@ -89,16 +95,52 @@ export function createAdminRouter(pool) {
         `SELECT u.id, u.academy_id, u.role, u.branch_id, u.full_name, u.mobile_number,
                 u.email, u.photo_url, u.status, u.last_login_at, u.created_at,
                 b.name AS branch_name, b.base_code AS branch_code,
-                sp.guardian_name, sp.guardian_rel, sp.date_of_birth, sp.address,
-                mp.specialization
+                sp.guardian_name, sp.guardian_rel, sp.date_of_birth, sp.address, sp.joining_date,
+                mp.specialization, mp.monthly_salary,
+                fp.monthly_amount AS plan_monthly_amount, fp.sibling_concession AS plan_concession, fp.cycle_day AS plan_cycle_day
          FROM users u
          LEFT JOIN branches b ON b.id = u.branch_id
          LEFT JOIN student_profiles sp ON sp.user_id = u.id
          LEFT JOIN master_profiles mp ON mp.user_id = u.id
+         LEFT JOIN fee_plans fp ON fp.student_user_id = u.id
          ${membersWhere}
          ORDER BY u.id DESC`,
         membersParams
       );
+
+      const enParams = [];
+      const enWhere = scopedBranchId ? (enParams.push(scopedBranchId), `WHERE branch_id = $1`) : '';
+      const [enRes, invRes, choreoRes] = await Promise.all([
+        pool.query(`SELECT student_user_id, course_name, status FROM student_enrollments ${enWhere} ORDER BY id ASC`, enParams),
+        pool.query(
+          `SELECT status, amount_due, amount_paid FROM fee_invoices ${enWhere}`,
+          enParams
+        ),
+        pool.query(
+          `SELECT mc.*, u.full_name AS master_name
+           FROM master_choreographies mc
+           JOIN users u ON u.id = mc.master_id
+           ${scopedBranchId ? 'WHERE mc.branch_id = $1' : ''}
+           ORDER BY mc.id DESC LIMIT 60`,
+          enParams
+        ),
+      ]);
+
+      const enrollMap = new Map();
+      for (const e of enRes.rows) {
+        if (!enrollMap.has(e.student_user_id)) enrollMap.set(e.student_user_id, []);
+        enrollMap.get(e.student_user_id).push({ courseName: e.course_name, status: e.status });
+      }
+
+      const feeSummary = {
+        advanceTotal: invRes.rows.filter((i) => i.status === 'advance').reduce((s, i) => s + Number(i.amount_paid || 0), 0),
+        paidTotal: invRes.rows.filter((i) => i.status === 'paid').reduce((s, i) => s + Number(i.amount_paid || 0), 0),
+        pendingTotal: invRes.rows
+          .filter((i) => i.status === 'pending' || i.status === 'partial')
+          .reduce((s, i) => s + Math.max(0, Number(i.amount_due) - Number(i.amount_paid || 0)), 0),
+        paidCount: invRes.rows.filter((i) => i.status === 'paid' || i.status === 'advance').length,
+        pendingCount: invRes.rows.filter((i) => i.status === 'pending' || i.status === 'partial').length,
+      };
 
       const allMembers = membersRes.rows;
       const students = allMembers.filter((m) => m.role === 'student_parent');
@@ -150,10 +192,20 @@ export function createAdminRouter(pool) {
       const mapMember = (r) => ({
         ...serializeUser(r),
         specialization: r.specialization ?? null,
+        monthlySalary: r.monthly_salary != null ? Number(r.monthly_salary) : null,
         guardianName: r.guardian_name ?? null,
         guardianRel: r.guardian_rel ?? null,
         dateOfBirth: r.date_of_birth ?? null,
         address: r.address ?? null,
+        joiningDate: r.joining_date ?? r.created_at,
+        enrollments: enrollMap.get(r.id) || [],
+        feePlan: r.plan_monthly_amount != null
+          ? {
+              monthlyAmount: Number(r.plan_monthly_amount),
+              siblingConcession: Number(r.plan_concession || 0),
+              cycleDay: r.plan_cycle_day,
+            }
+          : null,
       });
 
       return res.json({
@@ -167,6 +219,17 @@ export function createAdminRouter(pool) {
           totalBranches: branchStatsRes.rows.length,
           pendingApprovals: pendingRequests.length,
         },
+        feeSummary,
+        choreographies: choreoRes.rows.map((c) => ({
+          id: c.id,
+          masterId: c.master_id,
+          masterName: c.master_name,
+          title: c.title,
+          category: c.category,
+          progressPct: Number(c.progress_pct),
+          studentsCount: Number(c.students_count),
+          createdAt: c.created_at,
+        })),
         branches: branchStatsRes.rows.map((b) => ({
           id: b.id,
           name: b.name,
@@ -210,7 +273,11 @@ export function createAdminRouter(pool) {
       }
 
       const existingRes = await pool.query(
-        `SELECT id, role, branch_id FROM users WHERE id = $1 LIMIT 1`,
+        `SELECT u.id, u.role, u.branch_id, u.academy_id, u.full_name, u.mobile_number,
+                b.name AS branch_name, b.base_code AS branch_code
+         FROM users u
+         LEFT JOIN branches b ON b.id = u.branch_id
+         WHERE u.id = $1 LIMIT 1`,
         [targetId]
       );
       const target = existingRes.rows[0];
@@ -224,19 +291,87 @@ export function createAdminRouter(pool) {
         }
       }
 
-      const updatedRes = await pool.query(
-        `UPDATE users
-         SET status = $1, updated_at = NOW()
-         WHERE id = $2
-         RETURNING id, academy_id, role, branch_id, full_name, mobile_number, email, photo_url, status, last_login_at, created_at`,
-        [nextStatus, targetId]
-      );
-      const updated = updatedRes.rows[0];
-      const branch = updated.branch_id ? await findBranchById(pool, updated.branch_id) : null;
-      updated.branch_name = branch?.name ?? null;
-      updated.branch_code = branch?.base_code ?? null;
+      const body = req.body || {};
+      const payload = await withTransaction(pool, async (client) => {
+        const updatedRes = await client.query(
+          `UPDATE users
+           SET status = $1, updated_at = NOW()
+           WHERE id = $2
+           RETURNING id, academy_id, role, branch_id, full_name, mobile_number, email, photo_url, status, last_login_at, created_at`,
+          [nextStatus, targetId]
+        );
+        const updated = updatedRes.rows[0];
+        updated.branch_name = target.branch_name ?? null;
+        updated.branch_code = target.branch_code ?? null;
 
-      return res.json({ user: serializeUser(updated) });
+        let enrollments = [];
+        let billing = null;
+        let whatsappUrl = null;
+
+        if (target.role === 'student_parent' && nextStatus === 'active' && target.branch_id) {
+          const joiningDate = cleanOptionalDate(body.joining_date ?? body.joiningDate) || toIsoDate(new Date());
+          await client.query(
+            `UPDATE student_profiles SET joining_date = $1 WHERE user_id = $2`,
+            [joiningDate, targetId]
+          );
+
+          const courses = normalizeCoursesInput(body.courses, body.course_name ?? body.courseName);
+          if (courses.length > 0) {
+            enrollments = await applyStudentEnrollmentSetup(client, {
+              studentUserId: targetId,
+              branchId: target.branch_id,
+              courses,
+              joiningDate,
+            });
+          }
+
+          const hasBillingInput =
+            body.custom_monthly_fee != null ||
+            body.customMonthlyFee != null ||
+            body.sibling_concession != null ||
+            body.siblingConcession != null ||
+            body.initial_advance_paid != null ||
+            body.initialAdvancePaid != null ||
+            courses.length > 0 ||
+            body.joining_date ||
+            body.joiningDate;
+
+          if (hasBillingInput) {
+            billing = await createOrUpdateFeePlanAndAdvance(client, {
+              studentUserId: targetId,
+              branchId: target.branch_id,
+              branchCode: target.branch_code,
+              joiningDate,
+              customMonthlyFee: body.custom_monthly_fee ?? body.customMonthlyFee,
+              siblingConcession: body.sibling_concession ?? body.siblingConcession ?? 0,
+              concessionNotes: cleanOptionalText(body.concession_notes ?? body.concessionNotes),
+              initialAdvancePaid: body.initial_advance_paid ?? body.initialAdvancePaid ?? false,
+              paymentMethod: cleanOptionalText(body.payment_method ?? body.paymentMethod) || 'Cash',
+              recordedBy: req.user.sub,
+            });
+          }
+
+          whatsappUrl = buildWhatsAppLink(
+            updated.mobile_number,
+            admissionApprovedMessage({
+              fullName: updated.full_name,
+              academyId: updated.academy_id,
+              branchName: target.branch_name || 'Academy',
+              courses: enrollments.map((e) => e.course_name),
+              feeAmount: billing?.payableAmount ?? null,
+            })
+          );
+        }
+
+        return {
+          user: serializeUser(updated),
+          enrollments,
+          billing,
+          whatsappUrl,
+        };
+      });
+
+      return res.json(payload);
     } catch (err) {
       return next(err);
     }

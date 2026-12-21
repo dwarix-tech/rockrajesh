@@ -22,6 +22,25 @@ const emptyForm = {
   specialization: '',
 };
 
+const SPECIALIZATION_GROUPS = [
+  {
+    group: 'Dance Programs',
+    options: ['Dance', 'Bharatanatyam', 'Kuchipudi', 'Folk Dance', 'Western Dance', 'Kolahalam'],
+  },
+  {
+    group: 'Music & Vocal',
+    options: ['Music', 'Classical Vocal', 'Keyboard & Rhythm', 'Light & Film Music'],
+  },
+  {
+    group: 'Acting & Stage',
+    options: ['Acting', 'Stage & Film Acting', 'Camera & Film Acting', 'Kids Creative Drama', 'Voice & Expression'],
+  },
+  {
+    group: 'Martial Arts',
+    options: ['Shotokan Karate'],
+  },
+];
+
 const FALLBACK_BRANCH_OPTIONS = fallbackBranches.map((b, idx) => ({
   id: idx + 1,
   slug: b.id,
@@ -61,12 +80,16 @@ export default function Register() {
         const rows = data.branches || [];
         setBranchOptions(rows);
         const branchParam = (params.get('branch') || '').toLowerCase();
+        const courseParam = (params.get('course') || '').trim();
         if (branchParam && rows.length) {
           const match = rows.find((r) =>
             r.name.toLowerCase().replace(/\s+/g, '-') === branchParam ||
             String(r.id) === branchParam
           );
           if (match) setForm((f) => ({ ...f, branch_id: String(match.id) }));
+        }
+        if (courseParam) {
+          setForm((f) => ({ ...f, specialization: courseParam }));
         }
       })
       .catch(() => {
@@ -124,6 +147,7 @@ export default function Register() {
       if (form.joining_date) payload.append('joining_date', form.joining_date);
 
       if (regType === 'student') {
+        if (form.specialization) payload.append('specialization', form.specialization);
         if (form.gender) payload.append('gender', form.gender);
         if (form.date_of_birth) payload.append('date_of_birth', form.date_of_birth);
         if (form.guardian_name.trim()) payload.append('guardian_name', form.guardian_name.trim());
@@ -294,6 +318,18 @@ export default function Register() {
                 <>
                   <h3 className="form-h">Student &amp; Parent Details (Optional)</h3>
                   <div className="field-grid">
+                    <Field id="student_specialization" error={errors.specialization} label="Specialization / Preferred Course">
+                      <select id="student_specialization" value={form.specialization} onChange={set('specialization')}>
+                        <option value="">Select specialization / course</option>
+                        {SPECIALIZATION_GROUPS.map((grp) => (
+                          <optgroup key={grp.group} label={grp.group}>
+                            {grp.options.map((opt) => (
+                              <option key={opt} value={opt}>{opt}</option>
+                            ))}
+                          </optgroup>
+                        ))}
+                      </select>
+                    </Field>
                     <Field id="date_of_birth" error={errors.date_of_birth} label="Date of Birth">
                       <input id="date_of_birth" type="date" value={form.date_of_birth} onChange={set('date_of_birth')} />
                     </Field>

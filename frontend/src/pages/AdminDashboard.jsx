@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import {
   apiFetch,
@@ -10,6 +10,21 @@ import {
 import { site } from '../data/siteData.js';
 import { usePageTitle } from '../hooks.js';
 import Icon from '../components/Icon.jsx';
+import ProgressCardModal from '../components/ProgressCardModal.jsx';
+import StudentProfileInspector from '../components/StudentProfileInspector.jsx';
+import { matchesAdminSearch } from '../utils/searchFilter.js';
+
+const COURSE_OPTIONS = [
+  'Bharatanatyam',
+  'Kuchipudi',
+  'Folk Dance',
+  'Western Dance',
+  'Kolahalam',
+  'Classical Vocal',
+  'Keyboard & Rhythm',
+  'Stage & Film Acting',
+  'Shotokan Karate',
+];
 
 const emptyAdminForm = {
   role: 'branch_admin',
@@ -18,6 +33,22 @@ const emptyAdminForm = {
   mobile_number: '',
   email: '',
   password: '',
+};
+
+const emptyDirectStudent = {
+  branch_id: '',
+  full_name: '',
+  mobile_number: '',
+  email: '',
+  password: '',
+  guardian_name: '',
+  guardian_rel: 'Father',
+  joining_date: new Date().toISOString().slice(0, 10),
+  courses: ['Kuchipudi'],
+  custom_monthly_fee: '',
+  sibling_concession: '0',
+  initial_advance_paid: true,
+  payment_method: 'Cash',
 };
 
 function formatDate(iso) {
@@ -39,8 +70,7 @@ function formatRelative(iso) {
 }
 
 function csvEscape(val) {
-  const s = String(val ?? '');
-  return `"${s.replace(/"/g, '""')}"`;
+  return `"${String(val ?? '').replace(/"/g, '""')}"`;
 }
 
 export default function AdminDashboard({ initialTab = 'dashboard' }) {
@@ -58,16 +88,166 @@ export default function AdminDashboard({ initialTab = 'dashboard' }) {
   const [dashboard, setDashboard] = useState(null);
   const [loadingData, setLoadingData] = useState(false);
   const [dataError, setDataError] = useState('');
+  const [toastMsg, setToastMsg] = useState({ text: '', whatsappUrl: '' });
   const [busyId, setBusyId] = useState(null);
+  const [progressStudentId, setProgressStudentId] = useState(null);
 
+  // Module 1: Review & Approve state
   const [reviewUser, setReviewUser] = useState(null);
+  const [approveForm, setApproveForm] = useState({
+    joining_date: new Date().toISOString().slice(0, 10),
+    courses: ['Kuchipudi'],
+    custom_monthly_fee: '',
+    sibling_concession: '0',
+    concession_notes: '',
+    initial_advance_paid: true,
+    payment_method: 'Cash',
+  });
+
+  // Module 1: Direct Entry & Re-Enrollment
+  const [directModalOpen, setDirectModalOpen] = useState(false);
+  const [directForm, setDirectForm] = useState(emptyDirectStudent);
+  const [directErr, setDirectErr] = useState('');
+  const [directBusy, setDirectBusy] = useState(false);
+
+  const [reEnrollModalOpen, setReEnrollModalOpen] = useState(false);
+  const [lookupQuery, setLookupQuery] = useState('');
+  const [lookupResults, setLookupResults] = useState([]);
+  const [reEnrollCourses, setReEnrollCourses] = useState(['Western Dance']);
+  const [lookupBusy, setLookupBusy] = useState(false);
+
+  // Module 2: Fees & Ledger
+  const [feeData, setFeeData] = useState(null);
+  const [feeFilter, setFeeFilter] = useState('all');
+  const [extraModalOpen, setExtraModalOpen] = useState(false);
+  const [extraForm, setExtraForm] = useState({
+    studentUserId: '',
+    bucket: 'uniform',
+    periodLabel: 'Academy Uniform Set',
+    amountDue: '800',
+  });
+
+  // Module 3: Batches & Attendance
+  const [batches, setBatches] = useState([]);
+  const [attendanceRecords, setAttendanceRecords] = useState([]);
+  const [attSubTab, setAttSubTab] = useState('students');
+  const [attBranchTab, setAttBranchTab] = useState('');
+  const [attCourseFilter, setAttCourseFilter] = useState('');
+  const [attDateFilter, setAttDateFilter] = useState('');
+  const [attStudentReport, setAttStudentReport] = useState({ records: [], summary: { total: 0, present: 0, absent: 0, excused: 0, ratePct: 0 } });
+  const [attMasterReport, setAttMasterReport] = useState({ records: [], summary: { totalShifts: 0, activeNow: 0, completedCount: 0, totalMinutes: 0 } });
+  const [attReportLoading, setAttReportLoading] = useState(false);
+  const [batchModalOpen, setBatchModalOpen] = useState(false);
+  const [batchForm, setBatchForm] = useState({
+    branchId: '',
+    name: '',
+    courseName: 'Kuchipudi',
+    masterUserId: '',
+    scheduleDays: 'Mon, Wed, Fri',
+    startTime: '05:00 PM',
+    endTime: '06:00 PM',
+    studentIds: [],
+  });
+
+  // Module 4: Salary & Awards
+  const [salaryTarget, setSalaryTarget] = useState(null);
+  const [salaryInput, setSalaryInput] = useState('');
+  const [awardModalOpen, setAwardModalOpen] = useState(false);
+  const [awardForm, setAwardForm] = useState({
+    recipientType: 'student',
+    userId: '',
+    title: '',
+    category: 'first_prize',
+    eventName: '',
+    awardDate: new Date().toISOString().slice(0, 10),
+  });
+
+  // Module 5: WhatsApp Reminders drawer
+  const [waModalOpen, setWaModalOpen] = useState(false);
+  const [waMode, setWaMode] = useState('pending_fees');
+  const [waCustomText, setWaCustomText] = useState('');
+  const [waLinks, setWaLinks] = useState([]);
+  const [waBusy, setWaBusy] = useState(false);
+
+  // Provision Admin Modal
   const [adminModalRole, setAdminModalRole] = useState(null);
   const [adminForm, setAdminForm] = useState(emptyAdminForm);
   const [adminErrors, setAdminErrors] = useState({});
   const [adminSubmitError, setAdminSubmitError] = useState('');
   const [adminSubmitting, setAdminSubmitting] = useState(false);
 
+  // Student Profile Inspector & Instant Search
+  const searchBoxRef = useRef(null);
+  const [searchResults, setSearchResults] = useState([]);
+  const [searchLoading, setSearchLoading] = useState(false);
+  const [searchDropdownOpen, setSearchDropdownOpen] = useState(false);
+  const [selectedStudentId, setSelectedStudentId] = useState(null);
+  const [studentProfileData, setStudentProfileData] = useState(null);
+  const [studentProfileLoading, setStudentProfileLoading] = useState(false);
+  const [studentProfileError, setStudentProfileError] = useState('');
+
   const isSuperAdmin = currentUser?.role === 'super_admin';
+
+  const loadStudentProfile = useCallback(async (studentId) => {
+    if (!studentId) return;
+    setSelectedStudentId(studentId);
+    setSearchDropdownOpen(false);
+    setMobileNavOpen(false);
+    setStudentProfileLoading(true);
+    setStudentProfileError('');
+    try {
+      const profilePayload = await apiFetch(`/api/admin/students/${studentId}/profile`);
+      setStudentProfileData(profilePayload);
+    } catch (err) {
+      setStudentProfileError(err.message || 'Could not load student profile');
+      setStudentProfileData(null);
+    } finally {
+      setStudentProfileLoading(false);
+    }
+  }, []);
+
+  const clearSelectedStudent = useCallback(() => {
+    setSelectedStudentId(null);
+    setStudentProfileData(null);
+    setStudentProfileError('');
+  }, []);
+
+  useEffect(() => {
+    const q = search.trim();
+    if (!q || authChecking) {
+      setSearchResults([]);
+      setSearchLoading(false);
+      return undefined;
+    }
+    let active = true;
+    const timer = setTimeout(async () => {
+      setSearchLoading(true);
+      try {
+        const qs = new URLSearchParams({ q });
+        if (isSuperAdmin && selectedBranchId) qs.set('branchId', selectedBranchId);
+        const res = await apiFetch(`/api/admin/students/search?${qs.toString()}`);
+        if (active) setSearchResults(res.students || []);
+      } catch {
+        if (active) setSearchResults([]);
+      } finally {
+        if (active) setSearchLoading(false);
+      }
+    }, 200);
+    return () => {
+      active = false;
+      clearTimeout(timer);
+    };
+  }, [search, selectedBranchId, isSuperAdmin, authChecking]);
+
+  useEffect(() => {
+    const onDocMouseDown = (e) => {
+      if (searchBoxRef.current && !searchBoxRef.current.contains(e.target)) {
+        setSearchDropdownOpen(false);
+      }
+    };
+    document.addEventListener('mousedown', onDocMouseDown);
+    return () => document.removeEventListener('mousedown', onDocMouseDown);
+  }, []);
 
   useEffect(() => {
     setActiveTab(initialTab);
@@ -104,14 +284,66 @@ export default function AdminDashboard({ initialTab = 'dashboard' }) {
     setDataError('');
     try {
       const qs = branchParam ? `?branchId=${encodeURIComponent(branchParam)}` : '';
-      const data = await apiFetch(`/api/admin/dashboard${qs}`);
-      setDashboard(data);
+      const [dashRes, feesRes, batchRes, attRes] = await Promise.all([
+        apiFetch(`/api/admin/dashboard${qs}`),
+        apiFetch(`/api/admin/fees${qs}`),
+        apiFetch(`/api/admin/batches${qs}`),
+        apiFetch(`/api/admin/attendance${qs}`),
+      ]);
+      setDashboard(dashRes);
+      setFeeData(feesRes);
+      setBatches(batchRes.batches || []);
+      setAttendanceRecords(attRes.records || []);
+      // Default Attendance Tracker branch tab to Bhimadolu (base_code 1000) for Super Admin, else Branch Admin's own branch
+      setAttBranchTab((prev) => {
+        if (prev !== '') return prev;
+        if (currentUser?.role === 'branch_admin' && currentUser?.branchId) {
+          return String(currentUser.branchId);
+        }
+        const bhim = (dashRes?.branches || []).find((b) => String(b.name).toLowerCase() === 'bhimadolu');
+        return bhim ? String(bhim.id) : '';
+      });
     } catch (err) {
       setDataError(err.message || 'Could not load dashboard data.');
     } finally {
       setLoadingData(false);
     }
-  }, [selectedBranchId]);
+  }, [selectedBranchId, currentUser]);
+
+  const loadAttendanceReports = useCallback(async () => {
+    if (authChecking || !currentUser || activeTab !== 'attendance') return;
+    setAttReportLoading(true);
+    try {
+      const effectiveBranch = isSuperAdmin
+        ? (attBranchTab === 'ALL' ? '' : attBranchTab)
+        : String(currentUser.branchId || '');
+      const stuQs = new URLSearchParams();
+      if (effectiveBranch) stuQs.set('branchId', effectiveBranch);
+      if (attCourseFilter) stuQs.set('course', attCourseFilter);
+      if (attDateFilter) stuQs.set('date', attDateFilter);
+      if (search.trim()) stuQs.set('q', search.trim());
+
+      const mQs = new URLSearchParams();
+      if (effectiveBranch) mQs.set('branchId', effectiveBranch);
+      if (attDateFilter) mQs.set('date', attDateFilter);
+      if (search.trim()) mQs.set('q', search.trim());
+
+      const [stuRes, mRes] = await Promise.all([
+        apiFetch(`/api/admin/attendance/students?${stuQs.toString()}`),
+        apiFetch(`/api/admin/attendance/masters?${mQs.toString()}`),
+      ]);
+      setAttStudentReport(stuRes);
+      setAttMasterReport(mRes);
+    } catch (err) {
+      setDataError(err.message || 'Could not load branch attendance report');
+    } finally {
+      setAttReportLoading(false);
+    }
+  }, [authChecking, currentUser, activeTab, isSuperAdmin, attBranchTab, attCourseFilter, attDateFilter, search]);
+
+  useEffect(() => {
+    loadAttendanceReports();
+  }, [loadAttendanceReports]);
 
   useEffect(() => {
     if (!authChecking && currentUser) {
@@ -125,20 +357,236 @@ export default function AdminDashboard({ initialTab = 'dashboard' }) {
     navigate('/admin/login');
   };
 
-  const handleStatusChange = async (userId, nextStatus) => {
+  const openReviewModal = (row) => {
+    const defaultFee = row.branchCode === 1000 || row.branchCode === 2000 ? '1500' : '1200';
+    setReviewUser(row);
+    setApproveForm({
+      joining_date: new Date().toISOString().slice(0, 10),
+      courses: row.enrollments?.length ? row.enrollments.map((e) => e.courseName) : ['Kuchipudi'],
+      custom_monthly_fee: row.feePlan?.monthlyAmount ? String(row.feePlan.monthlyAmount) : defaultFee,
+      sibling_concession: row.feePlan?.siblingConcession ? String(row.feePlan.siblingConcession) : '0',
+      concession_notes: '',
+      initial_advance_paid: true,
+      payment_method: 'Cash',
+    });
+  };
+
+  const toggleCourseIn = (setter, key, course) => {
+    setter((prev) => {
+      const list = prev[key] || [];
+      return {
+        ...prev,
+        [key]: list.includes(course) ? list.filter((c) => c !== course) : [...list, course],
+      };
+    });
+  };
+
+  const handleStatusChange = async (userId, nextStatus, extraBody = {}) => {
     setBusyId(userId);
     setDataError('');
+    setToastMsg({ text: '', whatsappUrl: '' });
     try {
-      await apiFetch(`/api/admin/users/${userId}/status`, {
+      const res = await apiFetch(`/api/admin/users/${userId}/status`, {
         method: 'PATCH',
-        body: { status: nextStatus },
+        body: { status: nextStatus, ...extraBody },
       });
       setReviewUser(null);
+      if (res.whatsappUrl) {
+        setToastMsg({
+          text: `${res.user?.fullName || 'Account'} updated to ${nextStatus}.`,
+          whatsappUrl: res.whatsappUrl,
+        });
+      }
       await loadDashboard();
     } catch (err) {
       setDataError(err.message || 'Could not update status.');
     } finally {
       setBusyId(null);
+    }
+  };
+
+  const handleCreateDirectStudent = async (e) => {
+    e.preventDefault();
+    setDirectErr('');
+    setDirectBusy(true);
+    try {
+      const res = await apiFetch('/api/admin/students/direct', {
+        method: 'POST',
+        body: {
+          ...directForm,
+          branch_id: directForm.branch_id || selectedBranchId || dashboard?.branches?.[0]?.id,
+        },
+      });
+      setDirectModalOpen(false);
+      setDirectForm(emptyDirectStudent);
+      setToastMsg({
+        text: `Enrolled ${res.user?.fullName} (${res.user?.academyId}).`,
+        whatsappUrl: res.whatsappUrl || '',
+      });
+      await loadDashboard();
+    } catch (err) {
+      setDirectErr(err.message || 'Could not create student');
+    } finally {
+      setDirectBusy(false);
+    }
+  };
+
+  const handleLookupStudents = async (e) => {
+    e.preventDefault();
+    if (!lookupQuery.trim()) return;
+    setLookupBusy(true);
+    try {
+      const res = await apiFetch(`/api/admin/students/lookup?q=${encodeURIComponent(lookupQuery.trim())}`);
+      setLookupResults(res.students || []);
+    } catch (err) {
+      setDataError(err.message || 'Lookup failed');
+    } finally {
+      setLookupBusy(false);
+    }
+  };
+
+  const handleReEnroll = async (student) => {
+    setBusyId(student.id);
+    try {
+      const res = await apiFetch(`/api/admin/students/${student.id}/re-enroll`, {
+        method: 'POST',
+        body: { courses: reEnrollCourses },
+      });
+      setReEnrollModalOpen(false);
+      setToastMsg({
+        text: `Re-enrolled ${res.user.fullName} under original ID ${res.user.academyId}.`,
+        whatsappUrl: '',
+      });
+      await loadDashboard();
+    } catch (err) {
+      setDataError(err.message || 'Re-enrollment failed');
+    } finally {
+      setBusyId(null);
+    }
+  };
+
+  const handleSyncFeeCycles = async () => {
+    setDataError('');
+    try {
+      const res = await apiFetch('/api/admin/fees/sync-cycles', {
+        method: 'POST',
+        body: { branchId: selectedBranchId || null },
+      });
+      setToastMsg({
+        text: `Monthly cycle check completed: ${res.createdCount} new invoice(s) generated.`,
+        whatsappUrl: '',
+      });
+      await loadDashboard();
+    } catch (err) {
+      setDataError(err.message || 'Cycle sync failed');
+    }
+  };
+
+  const handleMarkReceived = async (invoiceId) => {
+    setBusyId(invoiceId);
+    try {
+      const res = await apiFetch(`/api/admin/fees/${invoiceId}/mark-received`, {
+        method: 'POST',
+        body: { paymentMethod: 'Cash' },
+      });
+      setToastMsg({
+        text: `Payment cleared · Receipt ${res.payment?.receipt_number}`,
+        whatsappUrl: res.whatsappUrl || '',
+      });
+      await loadDashboard();
+      if (selectedStudentId) {
+        await loadStudentProfile(selectedStudentId);
+      }
+    } catch (err) {
+      setDataError(err.message || 'Could not mark payment received');
+    } finally {
+      setBusyId(null);
+    }
+  };
+
+  const handleAddExtraFee = async (e) => {
+    e.preventDefault();
+    try {
+      await apiFetch('/api/admin/fees/extra', {
+        method: 'POST',
+        body: {
+          studentUserId: Number(extraForm.studentUserId),
+          bucket: extraForm.bucket,
+          periodLabel: extraForm.periodLabel,
+          amountDue: Number(extraForm.amountDue),
+        },
+      });
+      setExtraModalOpen(false);
+      await loadDashboard();
+    } catch (err) {
+      setDataError(err.message || 'Could not add fee');
+    }
+  };
+
+  const handleCreateBatch = async (e) => {
+    e.preventDefault();
+    try {
+      await apiFetch('/api/admin/batches', {
+        method: 'POST',
+        body: {
+          ...batchForm,
+          branchId: Number(batchForm.branchId || selectedBranchId || dashboard?.branches?.[0]?.id),
+          masterUserId: batchForm.masterUserId ? Number(batchForm.masterUserId) : null,
+        },
+      });
+      setBatchModalOpen(false);
+      await loadDashboard();
+    } catch (err) {
+      setDataError(err.message || 'Could not create batch');
+    }
+  };
+
+  const handleSaveSalary = async (e) => {
+    e.preventDefault();
+    if (!salaryTarget) return;
+    try {
+      await apiFetch(`/api/admin/masters/${salaryTarget.id}`, {
+        method: 'PATCH',
+        body: { monthlySalary: Number(salaryInput) },
+      });
+      setSalaryTarget(null);
+      await loadDashboard();
+    } catch (err) {
+      setDataError(err.message || 'Could not update salary');
+    }
+  };
+
+  const handleCreateAward = async (e) => {
+    e.preventDefault();
+    try {
+      await apiFetch('/api/admin/awards', {
+        method: 'POST',
+        body: awardForm,
+      });
+      setAwardModalOpen(false);
+      setToastMsg({ text: 'Award recorded cleanly in PostgreSQL.', whatsappUrl: '' });
+      await loadDashboard();
+    } catch (err) {
+      setDataError(err.message || 'Could not record award');
+    }
+  };
+
+  const handleGenerateWhatsApp = async (modeOverride = waMode) => {
+    setWaBusy(true);
+    try {
+      const res = await apiFetch('/api/admin/notifications/whatsapp-reminders', {
+        method: 'POST',
+        body: {
+          branchId: selectedBranchId || null,
+          mode: modeOverride,
+          customMessage: waCustomText,
+        },
+      });
+      setWaLinks(res.notifications || []);
+    } catch (err) {
+      setDataError(err.message || 'Could not generate WhatsApp notifications');
+    } finally {
+      setWaBusy(false);
     }
   };
 
@@ -160,19 +608,10 @@ export default function AdminDashboard({ initialTab = 'dashboard' }) {
   const handleCreateAdmin = async (e) => {
     e.preventDefault();
     const errs = {};
-    if (adminForm.role === 'branch_admin' && !adminForm.branch_id) {
-      errs.branch_id = 'Select a branch';
-    }
+    if (adminForm.role === 'branch_admin' && !adminForm.branch_id) errs.branch_id = 'Select a branch';
     if (!adminForm.full_name.trim()) errs.full_name = 'Full name is required';
-    if (!/^[6-9]\d{9}$/.test(adminForm.mobile_number.trim())) {
-      errs.mobile_number = 'Valid 10-digit mobile required';
-    }
-    if (adminForm.email.trim() && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(adminForm.email.trim())) {
-      errs.email = 'Valid email required';
-    }
-    if (!adminForm.password || adminForm.password.length < 6) {
-      errs.password = 'Minimum 6 characters';
-    }
+    if (!/^[6-9]\d{9}$/.test(adminForm.mobile_number.trim())) errs.mobile_number = 'Valid 10-digit mobile required';
+    if (!adminForm.password || adminForm.password.length < 6) errs.password = 'Minimum 6 characters';
     if (Object.keys(errs).length > 0) {
       setAdminErrors(errs);
       return;
@@ -203,43 +642,77 @@ export default function AdminDashboard({ initialTab = 'dashboard' }) {
     }
   };
 
-  const matchesSearch = useCallback((row) => {
-    const q = search.trim().toLowerCase();
-    if (!q) return true;
-    return [
-      row.academyId,
-      row.fullName,
-      row.mobileNumber,
-      row.email,
-      row.branchName,
-      row.specialization,
-      row.guardianName,
-    ].some((v) => String(v || '').toLowerCase().includes(q));
-  }, [search]);
+  const matchesSearch = useCallback((row) => matchesAdminSearch(row, search), [search]);
 
-  const filteredRequests = useMemo(
-    () => (dashboard?.requests || []).filter(matchesSearch),
-    [dashboard, matchesSearch]
-  );
-  const filteredStudents = useMemo(
-    () => (dashboard?.students || []).filter(matchesSearch),
-    [dashboard, matchesSearch]
-  );
-  const filteredMasters = useMemo(
-    () => (dashboard?.masters || []).filter(matchesSearch),
-    [dashboard, matchesSearch]
-  );
-  const filteredAdmins = useMemo(
-    () => (dashboard?.admins || []).filter(matchesSearch),
-    [dashboard, matchesSearch]
-  );
+  const filteredRequests = useMemo(() => (dashboard?.requests || []).filter(matchesSearch), [dashboard, matchesSearch]);
+  const filteredStudents = useMemo(() => (dashboard?.students || []).filter(matchesSearch), [dashboard, matchesSearch]);
+  const filteredMasters = useMemo(() => (dashboard?.masters || []).filter(matchesSearch), [dashboard, matchesSearch]);
+  const filteredAdmins = useMemo(() => (dashboard?.admins || []).filter(matchesSearch), [dashboard, matchesSearch]);
+
+  const filteredInvoices = useMemo(() => {
+    const all = (feeData?.invoices || []).filter(matchesSearch);
+    if (feeFilter === 'advance') return all.filter((i) => i.status === 'advance');
+    if (feeFilter === 'paid') return all.filter((i) => i.status === 'paid');
+    if (feeFilter === 'pending') return all.filter((i) => i.status === 'pending' || i.status === 'partial');
+    if (feeFilter === 'extra') return all.filter((i) => i.bucket === 'uniform' || i.bucket === 'extra');
+    return all;
+  }, [feeData, feeFilter, matchesSearch]);
+
+  const exportAttendanceCsv = () => {
+    if (attSubTab === 'masters') {
+      const headers = ['Work Date', 'Master Name', 'Master ID', 'Branch', 'Discipline', 'Punch In', 'Punch Out', 'Duration (min)', 'Status'];
+      const rows = attMasterReport.records || [];
+      const lines = [
+        headers.map(csvEscape).join(','),
+        ...rows.map((r) => [
+          formatDate(r.workDate),
+          r.masterName,
+          r.academyId,
+          r.branchName || '',
+          r.specialization || '',
+          r.punchInAt ? new Date(r.punchInAt).toLocaleTimeString() : '',
+          r.punchOutAt ? new Date(r.punchOutAt).toLocaleTimeString() : 'Active',
+          r.totalMinutes,
+          r.status,
+        ].map(csvEscape).join(',')),
+      ];
+      const blob = new Blob([lines.join('\n')], { type: 'text/csv;charset=utf-8;' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = `rock-rajesh-master-attendance-${new Date().toISOString().slice(0, 10)}.csv`;
+      a.click();
+      URL.revokeObjectURL(url);
+      return;
+    }
+
+    const headers = ['Date', 'Student Name', 'Student ID', 'Branch', 'Course', 'Batch', 'Status', 'Marked By'];
+    const rows = attStudentReport.records || [];
+    const lines = [
+      headers.map(csvEscape).join(','),
+      ...rows.map((r) => [
+        formatDate(r.attendanceDate),
+        r.studentName,
+        r.academyId,
+        r.branchName || '',
+        r.courseName,
+        r.batchName,
+        r.status,
+        r.markedByName || '',
+      ].map(csvEscape).join(',')),
+    ];
+    const blob = new Blob([lines.join('\n')], { type: 'text/csv;charset=utf-8;' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `rock-rajesh-student-attendance-${new Date().toISOString().slice(0, 10)}.csv`;
+    a.click();
+    URL.revokeObjectURL(url);
+  };
 
   const exportCsv = () => {
-    const rows = [
-      ...(dashboard?.students || []),
-      ...(dashboard?.masters || []),
-    ].filter(matchesSearch);
-    const headers = ['Academy ID', 'Name', 'Role', 'Branch', 'Mobile', 'Email', 'Status', 'Applied Date'];
+    const rows = [...(dashboard?.students || []), ...(dashboard?.masters || [])].filter(matchesSearch);
+    const headers = ['Academy ID', 'Name', 'Role', 'Branch', 'Courses', 'Mobile', 'Status', 'Applied Date'];
     const lines = [
       headers.map(csvEscape).join(','),
       ...rows.map((r) =>
@@ -248,13 +721,11 @@ export default function AdminDashboard({ initialTab = 'dashboard' }) {
           r.fullName,
           r.role,
           r.branchName || '',
+          (r.enrollments || []).map((e) => e.courseName).join(' | '),
           r.mobileNumber,
-          r.email || '',
           r.status,
           formatDate(r.createdAt),
-        ]
-          .map(csvEscape)
-          .join(',')
+        ].map(csvEscape).join(',')
       ),
     ];
     const blob = new Blob([lines.join('\n')], { type: 'text/csv;charset=utf-8;' });
@@ -266,11 +737,6 @@ export default function AdminDashboard({ initialTab = 'dashboard' }) {
     URL.revokeObjectURL(url);
   };
 
-  const selectedBranchObj = (dashboard?.branches || []).find(
-    (b) => String(b.id) === String(selectedBranchId)
-  );
-  const pendingCount = dashboard?.summary?.pendingApprovals ?? 0;
-
   if (authChecking) {
     return (
       <div className="adm-loading-screen">
@@ -280,16 +746,24 @@ export default function AdminDashboard({ initialTab = 'dashboard' }) {
   }
 
   const navTo = (tab) => {
+    setSelectedStudentId(null);
+    setStudentProfileData(null);
+    setStudentProfileError('');
     setActiveTab(tab);
     setMobileNavOpen(false);
   };
 
+  const selectedBranchObj = (dashboard?.branches || []).find((b) => String(b.id) === String(selectedBranchId));
+  const pendingCount = dashboard?.summary?.pendingApprovals ?? 0;
+  const fSum = feeData?.summary || dashboard?.feeSummary || { paidTotal: 0, advanceTotal: 0, pendingTotal: 0, paidCount: 0, pendingCount: 0 };
+  const totalCollected = (fSum.paidTotal || 0) + (fSum.advanceTotal || 0);
+  const collectionPct =
+    totalCollected + (fSum.pendingTotal || 0) > 0
+      ? Math.round((totalCollected / (totalCollected + (fSum.pendingTotal || 0))) * 100)
+      : 0;
+
   const activeTableRows =
-    activeTab === 'students'
-      ? filteredStudents
-      : activeTab === 'masters'
-        ? filteredMasters
-        : filteredRequests;
+    activeTab === 'students' ? filteredStudents : activeTab === 'masters' ? filteredMasters : filteredRequests;
 
   const activeTableTitle =
     activeTab === 'students'
@@ -301,11 +775,7 @@ export default function AdminDashboard({ initialTab = 'dashboard' }) {
   return (
     <div className="adm-shell">
       {mobileNavOpen && (
-        <div
-          className="adm-backdrop"
-          aria-hidden="true"
-          onClick={() => setMobileNavOpen(false)}
-        />
+        <div className="adm-backdrop" aria-hidden="true" onClick={() => setMobileNavOpen(false)} />
       )}
 
       {/* LEFT SIDEBAR */}
@@ -319,32 +789,19 @@ export default function AdminDashboard({ initialTab = 'dashboard' }) {
         </Link>
 
         <nav className="adm-nav">
-          <button
-            type="button"
-            className={`adm-nav-item ${activeTab === 'dashboard' ? 'active' : ''}`}
-            onClick={() => navTo('dashboard')}
-          >
-            <Icon name="grid" size={16} />
-            <span>Dashboard</span>
+          <button type="button" className={`adm-nav-item ${activeTab === 'dashboard' ? 'active' : ''}`} onClick={() => navTo('dashboard')}>
+            <Icon name="grid" size={16} /><span>Dashboard</span>
           </button>
 
           <div className="adm-nav-group">
-            <button
-              type="button"
-              className="adm-nav-item"
-              onClick={() => setBranchesOpen((v) => !v)}
-            >
-              <Icon name="pin" size={16} />
-              <span>Branches</span>
-              <span className={`adm-caret ${branchesOpen ? 'open' : ''}`}>
-                <Icon name="chevron" size={13} />
-              </span>
+            <button type="button" className="adm-nav-item" onClick={() => setBranchesOpen((v) => !v)}>
+              <Icon name="pin" size={16} /><span>Branches</span>
+              <span className={`adm-caret ${branchesOpen ? 'open' : ''}`}><Icon name="chevron" size={13} /></span>
             </button>
             {branchesOpen && (
               <div className="adm-subnav">
                 {(dashboard?.branches || []).map((b) => {
-                  const locked = !isSuperAdmin && Number(currentUser?.branchId) !== Number(b.id);
-                  if (locked) return null;
+                  if (!isSuperAdmin && Number(currentUser?.branchId) !== Number(b.id)) return null;
                   const isSel = String(selectedBranchId) === String(b.id);
                   return (
                     <button
@@ -365,79 +822,33 @@ export default function AdminDashboard({ initialTab = 'dashboard' }) {
             )}
           </div>
 
-          <button
-            type="button"
-            className={`adm-nav-item ${activeTab === 'students' ? 'active' : ''}`}
-            onClick={() => navTo('students')}
-          >
-            <Icon name="users" size={16} />
-            <span>Students &amp; Parents</span>
+          <button type="button" className={`adm-nav-item ${activeTab === 'students' ? 'active' : ''}`} onClick={() => navTo('students')}>
+            <Icon name="users" size={16} /><span>Students &amp; Parents</span>
           </button>
-
-          <button
-            type="button"
-            className={`adm-nav-item ${activeTab === 'masters' ? 'active' : ''}`}
-            onClick={() => navTo('masters')}
-          >
-            <Icon name="music" size={16} />
-            <span>Masters (Instructors)</span>
+          <button type="button" className={`adm-nav-item ${activeTab === 'masters' ? 'active' : ''}`} onClick={() => navTo('masters')}>
+            <Icon name="music" size={16} /><span>Masters (Instructors)</span>
           </button>
-
-          <button
-            type="button"
-            className={`adm-nav-item ${activeTab === 'attendance' ? 'active' : ''}`}
-            onClick={() => navTo('attendance')}
-          >
-            <Icon name="calendar" size={16} />
-            <span>Attendance Tracker</span>
+          <button type="button" className={`adm-nav-item ${activeTab === 'attendance' ? 'active' : ''}`} onClick={() => navTo('attendance')}>
+            <Icon name="calendar" size={16} /><span>Attendance Tracker</span>
           </button>
-
-          <button
-            type="button"
-            className={`adm-nav-item ${activeTab === 'fees' ? 'active' : ''}`}
-            onClick={() => navTo('fees')}
-          >
-            <Icon name="award" size={16} />
-            <span>Fees &amp; Payments</span>
+          <button type="button" className={`adm-nav-item ${activeTab === 'fees' ? 'active' : ''}`} onClick={() => navTo('fees')}>
+            <Icon name="award" size={16} /><span>Fees &amp; Payments</span>
+            {(fSum.pendingCount || 0) > 0 && <span className="adm-pill-warn">{fSum.pendingCount} Due</span>}
           </button>
-
-          <button
-            type="button"
-            className={`adm-nav-item ${activeTab === 'awards' ? 'active' : ''}`}
-            onClick={() => navTo('awards')}
-          >
-            <Icon name="trophy" size={16} />
-            <span>Awards &amp; Performances</span>
+          <button type="button" className={`adm-nav-item ${activeTab === 'awards' ? 'active' : ''}`} onClick={() => navTo('awards')}>
+            <Icon name="trophy" size={16} /><span>Awards &amp; Performances</span>
           </button>
-
-          <button
-            type="button"
-            className={`adm-nav-item ${activeTab === 'requests' ? 'active' : ''}`}
-            onClick={() => navTo('requests')}
-          >
-            <Icon name="check" size={16} />
-            <span>Registration Requests</span>
+          <button type="button" className={`adm-nav-item ${activeTab === 'requests' ? 'active' : ''}`} onClick={() => navTo('requests')}>
+            <Icon name="check" size={16} /><span>Registration Requests</span>
             {pendingCount > 0 && <span className="adm-pill-warn">{pendingCount} Pending</span>}
           </button>
-
           {isSuperAdmin && (
-            <button
-              type="button"
-              className={`adm-nav-item ${activeTab === 'branch-admins' ? 'active' : ''}`}
-              onClick={() => navTo('branch-admins')}
-            >
-              <Icon name="shield" size={16} />
-              <span>Branch Admins</span>
+            <button type="button" className={`adm-nav-item ${activeTab === 'branch-admins' ? 'active' : ''}`} onClick={() => navTo('branch-admins')}>
+              <Icon name="shield" size={16} /><span>Branch Admins</span>
             </button>
           )}
-
-          <button
-            type="button"
-            className={`adm-nav-item ${activeTab === 'settings' ? 'active' : ''}`}
-            onClick={() => navTo('settings')}
-          >
-            <Icon name="lock" size={16} />
-            <span>System Settings</span>
+          <button type="button" className={`adm-nav-item ${activeTab === 'settings' ? 'active' : ''}`} onClick={() => navTo('settings')}>
+            <Icon name="lock" size={16} /><span>System Settings</span>
           </button>
         </nav>
 
@@ -448,26 +859,93 @@ export default function AdminDashboard({ initialTab = 'dashboard' }) {
 
       {/* MAIN COLUMN */}
       <div className="adm-main">
-        {/* TOP HEADER */}
         <header className="adm-topbar">
           <div className="adm-top-left">
-            <button
-              type="button"
-              className="adm-burger"
-              onClick={() => setMobileNavOpen(true)}
-              aria-label="Open admin menu"
-            >
+            <button type="button" className="adm-burger" onClick={() => setMobileNavOpen(true)} aria-label="Open menu">
               <Icon name="menu" size={20} />
             </button>
-            <div className="adm-search">
+            <div className="adm-search" ref={searchBoxRef}>
               <Icon name="search" size={15} />
               <input
                 type="search"
                 value={search}
-                onChange={(e) => setSearch(e.target.value)}
-                placeholder="Search student ID, mobile, name..."
-                aria-label="Search students, masters, or IDs"
+                onFocus={() => {
+                  if (search.trim()) setSearchDropdownOpen(true);
+                }}
+                onChange={(e) => {
+                  const val = e.target.value;
+                  setSearch(val);
+                  setSearchDropdownOpen(Boolean(val.trim()));
+                }}
+                onKeyDown={(e) => {
+                  if (e.key === 'Escape') {
+                    setSearchDropdownOpen(false);
+                  } else if (e.key === 'Enter' && searchDropdownOpen && searchResults.length > 0) {
+                    e.preventDefault();
+                    if (searchResults.length === 1) {
+                      loadStudentProfile(searchResults[0].id);
+                    } else {
+                      clearSelectedStudent();
+                      setSearchDropdownOpen(false);
+                      setActiveTab('students');
+                    }
+                  }
+                }}
+                placeholder="Search ID, name, mobile, course (e.g. dancer bhimadolu)..."
               />
+
+              {searchDropdownOpen && search.trim() && (
+                <div className="adm-search-dropdown" role="listbox" aria-label="Matching students">
+                  {searchLoading ? (
+                    <div className="adm-search-empty">Searching students...</div>
+                  ) : searchResults.length === 0 ? (
+                    <div className="adm-search-empty">No students matched &ldquo;{search.trim()}&rdquo;</div>
+                  ) : (
+                    <>
+                      <div className="adm-search-head">
+                        <span>{searchResults.length} student{searchResults.length === 1 ? '' : 's'} found</span>
+                        <button
+                          type="button"
+                          className="adm-search-all-btn"
+                          onClick={() => {
+                            clearSelectedStudent();
+                            setSearchDropdownOpen(false);
+                            setActiveTab('students');
+                          }}
+                        >
+                          Show All in Students List →
+                        </button>
+                      </div>
+                      {searchResults.map((stu) => (
+                        <button
+                          type="button"
+                          key={stu.id}
+                          className="adm-search-item"
+                          onClick={() => loadStudentProfile(stu.id)}
+                        >
+                          {stu.photoUrl ? (
+                            <img src={stu.photoUrl} alt={stu.fullName} className="adm-search-avatar" />
+                          ) : (
+                            <div className="adm-search-avatar placeholder">{(stu.fullName || 'S')[0].toUpperCase()}</div>
+                          )}
+                          <div className="adm-search-meta">
+                            <strong>{stu.fullName}</strong>
+                            <small>
+                              <code>{stu.academyId}</code> · {stu.branchName || 'Branch'}
+                              {stu.enrollments?.length
+                                ? ` · ${stu.enrollments.map((e) => e.courseName).join(', ')}`
+                                : ` · ${stu.mobileNumber}`}
+                            </small>
+                          </div>
+                          <span className={`adm-status st-${stu.status}`}>
+                            {stu.status === 'active' ? 'Active' : stu.status === 'pending_approval' ? 'Pending' : 'Inactive'}
+                          </span>
+                        </button>
+                      ))}
+                    </>
+                  )}
+                </div>
+              )}
             </div>
           </div>
 
@@ -477,103 +955,116 @@ export default function AdminDashboard({ initialTab = 'dashboard' }) {
               value={selectedBranchId}
               disabled={!isSuperAdmin}
               onChange={(e) => setSelectedBranchId(e.target.value)}
-              aria-label="Filter by branch"
             >
               {isSuperAdmin && <option value="">All Branches</option>}
               {(dashboard?.branches || []).map((b) => (
-                <option key={b.id} value={b.id}>
-                  {b.name}
-                </option>
+                <option key={b.id} value={b.id}>{b.name}</option>
               ))}
             </select>
 
-            <button
-              type="button"
-              className="adm-icon-btn"
-              onClick={() => navTo('requests')}
-              title="Pending registration requests"
-              aria-label="View pending requests"
-            >
+            <button type="button" className="adm-icon-btn" onClick={() => navTo('requests')} title="Pending registrations">
               <Icon name="bell" size={17} />
               {pendingCount > 0 && <span className="adm-dot" />}
             </button>
 
             <div className="adm-profile-chip">
-              <div className="adm-avatar-mini">
-                {(currentUser?.fullName || 'A')[0].toUpperCase()}
-              </div>
+              <div className="adm-avatar-mini">{(currentUser?.fullName || 'A')[0].toUpperCase()}</div>
               <div className="adm-profile-meta">
                 <strong>{currentUser?.fullName}</strong>
                 <span>{isSuperAdmin ? 'Super Admin' : `${currentUser?.branchName || ''} Admin`}</span>
               </div>
-              <button
-                type="button"
-                className="adm-logout-btn"
-                onClick={handleLogout}
-                title="Logout"
-              >
-                Logout
-              </button>
+              <button type="button" className="adm-logout-btn" onClick={handleLogout}>Logout</button>
             </div>
           </div>
         </header>
 
-        {/* CONTENT BODY */}
         <main className="adm-content">
-          <div className="adm-title-row">
-            <div>
-              <h1>{isSuperAdmin ? 'Super Admin Dashboard' : 'Branch Admin Dashboard'}</h1>
-              <p className="adm-crumb">
-                Dashboard &gt;{' '}
-                {selectedBranchObj ? `${selectedBranchObj.name} Branch Overview` : 'Super Admin Overview'}
-              </p>
-            </div>
-            <button
-              type="button"
-              className="adm-btn-light"
-              onClick={() => loadDashboard()}
-              disabled={loadingData}
-            >
-              {loadingData ? 'Refreshing...' : 'Refresh Data'}
-            </button>
-          </div>
-
           {dataError && <div className="adm-error-banner">{dataError}</div>}
+          {toastMsg.text && (
+            <div className="adm-toast-banner">
+              <span>{toastMsg.text}</span>
+              <div style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
+                {toastMsg.whatsappUrl && (
+                  <a href={toastMsg.whatsappUrl} target="_blank" rel="noreferrer" className="adm-wa-link">
+                    Send WhatsApp Alert →
+                  </a>
+                )}
+                <button type="button" onClick={() => setToastMsg({ text: '', whatsappUrl: '' })}>×</button>
+              </div>
+            </div>
+          )}
 
-          {/* 5 KPI CARDS */}
+          {selectedStudentId ? (
+            <StudentProfileInspector
+              data={studentProfileData}
+              loading={studentProfileLoading}
+              error={studentProfileError}
+              branches={dashboard?.branches || []}
+              isSuperAdmin={isSuperAdmin}
+              busyInvoiceId={busyId}
+              onClear={clearSelectedStudent}
+              onAddStudent={() => {
+                setDirectErr('');
+                setDirectForm({
+                  ...emptyDirectStudent,
+                  branch_id: selectedBranchId || String(dashboard?.branches?.[0]?.id || ''),
+                });
+                setDirectModalOpen(true);
+              }}
+              onMarkReceived={handleMarkReceived}
+              onBranchSelect={(branchId) => {
+                setSelectedBranchId(branchId);
+              }}
+              onGenerateProgressCard={(id) => setProgressStudentId(id)}
+            />
+          ) : (
+            <>
+              <div className="adm-title-row">
+                <div>
+                  <h1>{isSuperAdmin ? 'Super Admin Dashboard' : 'Branch Admin Dashboard'}</h1>
+                  <p className="adm-crumb">
+                    Dashboard &gt; {selectedBranchObj ? `${selectedBranchObj.name} Branch Overview` : 'Super Admin Overview'}
+                  </p>
+                </div>
+                <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+                  <button
+                    type="button"
+                    className="adm-btn-gold"
+                    onClick={() => {
+                      setDirectErr('');
+                      setDirectForm({
+                        ...emptyDirectStudent,
+                        branch_id: selectedBranchId || String(dashboard?.branches?.[0]?.id || ''),
+                      });
+                      setDirectModalOpen(true);
+                    }}
+                  >
+                    + Direct Student Entry
+                  </button>
+                  <button type="button" className="adm-btn-light" onClick={() => loadDashboard()} disabled={loadingData}>
+                    {loadingData ? 'Refreshing...' : 'Refresh'}
+                  </button>
+                </div>
+              </div>
+
+              {/* 5 KPI CARDS */}
           <section className="adm-kpi-grid" aria-label="Academy key metrics">
             <div className="adm-kpi-card">
-              <div className="adm-kpi-top">
-                <span>Total Students</span>
-                <Icon name="users" size={18} />
-              </div>
+              <div className="adm-kpi-top"><span>Total Students</span><Icon name="users" size={18} /></div>
               <div className="adm-kpi-num-row">
                 <strong>{dashboard?.summary?.totalStudents ?? 0}</strong>
                 <svg className="adm-spark" viewBox="0 0 80 28" aria-hidden="true">
-                  <polyline
-                    fill="none"
-                    stroke="#d9a441"
-                    strokeWidth="2.2"
-                    points="2,24 18,19 32,21 48,11 64,14 78,4"
-                  />
+                  <polyline fill="none" stroke="#d9a441" strokeWidth="2.2" points="2,24 18,19 32,21 48,11 64,14 78,4" />
                 </svg>
               </div>
-              <p className="adm-kpi-sub">
-                <span className="adm-green">Live PostgreSQL Count</span>
-              </p>
               <small className="adm-kpi-foot">
                 {dashboard?.summary?.activeStudents ?? 0} Active | {dashboard?.summary?.pendingStudents ?? 0} Pending
               </small>
             </div>
 
             <div className="adm-kpi-card">
-              <div className="adm-kpi-top">
-                <span>Masters / Instructors</span>
-                <Icon name="music" size={18} />
-              </div>
-              <div className="adm-kpi-num-row">
-                <strong>{dashboard?.summary?.totalMasters ?? 0}</strong>
-              </div>
+              <div className="adm-kpi-top"><span>Masters / Instructors</span><Icon name="music" size={18} /></div>
+              <div className="adm-kpi-num-row"><strong>{dashboard?.summary?.totalMasters ?? 0}</strong></div>
               <small className="adm-kpi-foot">
                 {(dashboard?.staffBreakdown || []).length > 0
                   ? dashboard.staffBreakdown.slice(0, 3).map((s) => s.specialization).join(', ')
@@ -582,70 +1073,90 @@ export default function AdminDashboard({ initialTab = 'dashboard' }) {
             </div>
 
             <div className="adm-kpi-card">
-              <div className="adm-kpi-top">
-                <span>Total Branches</span>
-                <Icon name="pin" size={18} />
-              </div>
-              <div className="adm-kpi-num-row">
-                <strong>{dashboard?.summary?.totalBranches ?? 5}</strong>
-              </div>
+              <div className="adm-kpi-top"><span>Total Branches</span><Icon name="pin" size={18} /></div>
+              <div className="adm-kpi-num-row"><strong>{dashboard?.summary?.totalBranches ?? 5}</strong></div>
               <small className="adm-kpi-foot">
-                {(dashboard?.branches || [])
-                  .map((b) => `${b.name}: ${b.studentCount}`)
-                  .join(' · ')}
+                {(dashboard?.branches || []).map((b) => `${b.name}: ${b.studentCount}`).join(' · ')}
               </small>
             </div>
 
             <div className="adm-kpi-card">
-              <div className="adm-kpi-top">
-                <span>Fee Collection Status</span>
-                <Icon name="award" size={18} />
-              </div>
+              <div className="adm-kpi-top"><span>Fee Collection Status</span><Icon name="award" size={18} /></div>
               <div className="adm-kpi-num-row">
-                <strong className="adm-kpi-phase">Phase 2</strong>
+                <strong>{collectionPct}% Paid</strong>
               </div>
               <small className="adm-kpi-foot">
-                Fee billing &amp; monthly cycle ledger activates in Phase 2
+                ₹{totalCollected.toLocaleString('en-IN')} Collected · ₹{(fSum.pendingTotal || 0).toLocaleString('en-IN')} Pending
               </small>
             </div>
 
             <div className="adm-kpi-card">
-              <div className="adm-kpi-top">
-                <span>Pending Approvals</span>
-                <Icon name="check" size={18} />
-              </div>
-              <div className="adm-kpi-num-row">
-                <strong>{pendingCount}</strong>
-              </div>
+              <div className="adm-kpi-top"><span>Pending Approvals</span><Icon name="check" size={18} /></div>
+              <div className="adm-kpi-num-row"><strong>{pendingCount}</strong></div>
               <small className="adm-kpi-foot">
                 {pendingCount > 0 ? 'Requires Admin Review' : 'All registrations reviewed'}
               </small>
             </div>
           </section>
 
-          {/* LOWER 2-COLUMN WORKSPACE */}
           <div className="adm-work-grid">
             <div className="adm-panel">
               {['dashboard', 'requests', 'students', 'masters'].includes(activeTab) && (
                 <>
                   <div className="adm-panel-head">
                     <h2>{activeTableTitle}</h2>
-                    <span className="adm-count-chip">{activeTableRows.length} shown</span>
+                    <div style={{ display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap' }}>
+                      {activeTab === 'students' && (
+                        <div className="adm-filter-pills" role="group" aria-label="Quick category filter">
+                          {[
+                            { label: 'All', q: '' },
+                            { label: 'Dance', q: 'dancer' },
+                            { label: 'Music', q: 'music' },
+                            { label: 'Acting', q: 'acting' },
+                            { label: 'Karate', q: 'karate' },
+                          ].map((pill) => {
+                            const isActive =
+                              pill.q === ''
+                                ? !search.trim()
+                                : search.trim().toLowerCase() === pill.q;
+                            return (
+                              <button
+                                type="button"
+                                key={pill.label}
+                                className={`adm-filter-pill ${isActive ? 'active' : ''}`}
+                                onClick={() => {
+                                  setSearch(pill.q);
+                                  setSearchDropdownOpen(false);
+                                }}
+                              >
+                                {pill.label}
+                              </button>
+                            );
+                          })}
+                        </div>
+                      )}
+                      {activeTab === 'students' && (
+                        <button
+                          type="button"
+                          className="adm-btn-light sm"
+                          onClick={() => {
+                            setLookupResults([]);
+                            setLookupQuery('');
+                            setReEnrollModalOpen(true);
+                          }}
+                        >
+                          Re-Enroll Lookup
+                        </button>
+                      )}
+                      <span className="adm-count-chip">{activeTableRows.length} shown</span>
+                    </div>
                   </div>
 
                   {activeTableRows.length === 0 ? (
                     <div className="adm-empty">
-                      <p>
-                        {activeTab === 'dashboard' || activeTab === 'requests'
-                          ? 'No pending registration requests match the current filter.'
-                          : 'No accounts found in this view yet.'}
-                      </p>
+                      <p>No records match the current filter.</p>
                       {activeTab === 'dashboard' && (dashboard?.students?.length || 0) > 0 && (
-                        <button
-                          type="button"
-                          className="adm-btn-gold"
-                          onClick={() => navTo('students')}
-                        >
+                        <button type="button" className="adm-btn-gold" onClick={() => navTo('students')}>
                           View Active Students ({dashboard.students.length})
                         </button>
                       )}
@@ -656,9 +1167,9 @@ export default function AdminDashboard({ initialTab = 'dashboard' }) {
                         <thead>
                           <tr>
                             <th>Applicant / Photo</th>
-                            <th>Role / Specialization</th>
+                            <th>Course / Specialization</th>
                             <th>Branch</th>
-                            <th>Date Applied</th>
+                            <th>Joining / Applied</th>
                             <th>Academy ID</th>
                             <th>Status</th>
                             <th>Actions</th>
@@ -672,9 +1183,7 @@ export default function AdminDashboard({ initialTab = 'dashboard' }) {
                                   {row.photoUrl ? (
                                     <img src={row.photoUrl} alt={row.fullName} className="adm-row-avatar" />
                                   ) : (
-                                    <div className="adm-row-avatar placeholder">
-                                      {(row.fullName || 'U')[0].toUpperCase()}
-                                    </div>
+                                    <div className="adm-row-avatar placeholder">{(row.fullName || 'U')[0].toUpperCase()}</div>
                                   )}
                                   <div>
                                     <strong>{row.fullName}</strong>
@@ -687,10 +1196,12 @@ export default function AdminDashboard({ initialTab = 'dashboard' }) {
                                   <strong>{row.role === 'master' ? 'Master' : 'Student / Parent'}</strong>
                                   <small>
                                     {row.role === 'master'
-                                      ? row.specialization || 'Specialization not specified'
-                                      : row.guardianName
-                                        ? `Guardian: ${row.guardianName}`
-                                        : 'Unified Portal Account'}
+                                      ? `${row.specialization || 'General'}${row.monthlySalary != null ? ` · ₹${row.monthlySalary}/mo` : ''}`
+                                      : row.enrollments?.length
+                                        ? row.enrollments.map((e) => e.courseName).join(', ')
+                                        : row.guardianName
+                                          ? `Guardian: ${row.guardianName}`
+                                          : 'Courses pending allotment'}
                                   </small>
                                 </div>
                               </td>
@@ -700,17 +1211,11 @@ export default function AdminDashboard({ initialTab = 'dashboard' }) {
                                   <small>{row.branchCode ? `(Code: ${row.branchCode})` : ''}</small>
                                 </div>
                               </td>
-                              <td>{formatDate(row.createdAt)}</td>
-                              <td>
-                                <code className="adm-id-code">{row.academyId}</code>
-                              </td>
+                              <td>{formatDate(row.joiningDate || row.createdAt)}</td>
+                              <td><code className="adm-id-code">{row.academyId}</code></td>
                               <td>
                                 <span className={`adm-status st-${row.status}`}>
-                                  {row.status === 'pending_approval'
-                                    ? 'Pending Approval'
-                                    : row.status === 'active'
-                                      ? 'Active'
-                                      : 'Inactive'}
+                                  {row.status === 'pending_approval' ? 'Pending Approval' : row.status === 'active' ? 'Active' : 'Inactive'}
                                 </span>
                               </td>
                               <td>
@@ -720,9 +1225,39 @@ export default function AdminDashboard({ initialTab = 'dashboard' }) {
                                       type="button"
                                       className="adm-btn-gold sm"
                                       disabled={busyId === row.id}
-                                      onClick={() => setReviewUser(row)}
+                                      onClick={() => openReviewModal(row)}
                                     >
                                       Review &amp; Approve
+                                    </button>
+                                  )}
+                                  {row.role === 'student_parent' && (
+                                    <>
+                                      <button
+                                        type="button"
+                                        className="adm-btn-light sm"
+                                        onClick={() => loadStudentProfile(row.id)}
+                                      >
+                                        View Profile
+                                      </button>
+                                      <button
+                                        type="button"
+                                        className="adm-btn-light sm"
+                                        onClick={() => setProgressStudentId(row.id)}
+                                      >
+                                        Progress Card
+                                      </button>
+                                    </>
+                                  )}
+                                  {row.role === 'master' && isSuperAdmin && (
+                                    <button
+                                      type="button"
+                                      className="adm-btn-light sm"
+                                      onClick={() => {
+                                        setSalaryTarget(row);
+                                        setSalaryInput(row.monthlySalary != null ? String(row.monthlySalary) : '25000');
+                                      }}
+                                    >
+                                      Set Salary
                                     </button>
                                   )}
                                   {row.status === 'active' ? (
@@ -764,38 +1299,401 @@ export default function AdminDashboard({ initialTab = 'dashboard' }) {
                 </>
               )}
 
+              {/* MODULE 2: COLOR-CODED FEES & PAYMENTS LEDGER */}
+              {activeTab === 'fees' && (
+                <>
+                  <div className="adm-panel-head">
+                    <h2>Cycle-Based Monthly Fee Ledger</h2>
+                    <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+                      <button type="button" className="adm-btn-light sm" onClick={handleSyncFeeCycles}>
+                        Sync Monthly Cycles
+                      </button>
+                      <button
+                        type="button"
+                        className="adm-btn-gold sm"
+                        onClick={() => {
+                          setExtraForm({
+                            studentUserId: String(dashboard?.students?.[0]?.id || ''),
+                            bucket: 'uniform',
+                            periodLabel: 'Academy Uniform Set',
+                            amountDue: '800',
+                          });
+                          setExtraModalOpen(true);
+                        }}
+                      >
+                        + Add Uniform / Extra Fee
+                      </button>
+                    </div>
+                  </div>
+
+                  <div className="adm-fee-buckets">
+                    <button
+                      type="button"
+                      className={`adm-bucket blue ${feeFilter === 'advance' ? 'on' : ''}`}
+                      onClick={() => setFeeFilter(feeFilter === 'advance' ? 'all' : 'advance')}
+                    >
+                      <span>Blue · Advance Paid</span>
+                      <strong>₹{(fSum.advanceTotal || 0).toLocaleString('en-IN')} ({fSum.advanceCount || 0})</strong>
+                    </button>
+                    <button
+                      type="button"
+                      className={`adm-bucket green ${feeFilter === 'paid' ? 'on' : ''}`}
+                      onClick={() => setFeeFilter(feeFilter === 'paid' ? 'all' : 'paid')}
+                    >
+                      <span>Green · Paid / Cleared</span>
+                      <strong>₹{(fSum.paidTotal || 0).toLocaleString('en-IN')} ({fSum.paidCount || 0})</strong>
+                    </button>
+                    <button
+                      type="button"
+                      className={`adm-bucket red ${feeFilter === 'pending' ? 'on' : ''}`}
+                      onClick={() => setFeeFilter(feeFilter === 'pending' ? 'all' : 'pending')}
+                    >
+                      <span>Red · Pending Dues</span>
+                      <strong>₹{(fSum.pendingTotal || 0).toLocaleString('en-IN')} ({fSum.pendingCount || 0})</strong>
+                    </button>
+                  </div>
+
+                  <div className="adm-table-wrap">
+                    <table className="adm-table">
+                      <thead>
+                        <tr>
+                          <th>Student</th>
+                          <th>Branch</th>
+                          <th>Cycle / Label</th>
+                          <th>Amount</th>
+                          <th>Ledger Color</th>
+                          <th>Action</th>
+                        </tr>
+                      </thead>
+                      <tbody>
+                        {filteredInvoices.length === 0 ? (
+                          <tr><td colSpan={6} style={{ textAlign: 'center', color: '#64748b' }}>No fee invoices in this bucket yet.</td></tr>
+                        ) : (
+                          filteredInvoices.map((inv) => (
+                            <tr key={inv.id}>
+                              <td>
+                                <div className="adm-cell-stack">
+                                  <strong>{inv.fullName}</strong>
+                                  <small>{inv.academyId}</small>
+                                </div>
+                              </td>
+                              <td>{inv.branchName}</td>
+                              <td>
+                                <div className="adm-cell-stack">
+                                  <strong>{inv.periodLabel}</strong>
+                                  <small>Cycle: {formatDate(inv.billingCycleDate)} · {inv.bucket}</small>
+                                </div>
+                              </td>
+                              <td>
+                                <strong>₹{inv.amountDue.toLocaleString('en-IN')}</strong>
+                                {inv.amountPaid > 0 && inv.status !== 'paid' && inv.status !== 'advance' && (
+                                  <small style={{ display: 'block', color: '#64748b' }}>Paid ₹{inv.amountPaid}</small>
+                                )}
+                              </td>
+                              <td>
+                                <span className={`adm-status fee-${inv.status}`}>
+                                  {inv.status === 'advance' ? 'Blue · Advance' : inv.status === 'paid' ? 'Green · Paid' : 'Red · Pending'}
+                                </span>
+                              </td>
+                              <td>
+                                {(inv.status === 'pending' || inv.status === 'partial') ? (
+                                  <button
+                                    type="button"
+                                    className="adm-btn-gold sm"
+                                    disabled={busyId === inv.id}
+                                    onClick={() => handleMarkReceived(inv.id)}
+                                  >
+                                    {busyId === inv.id ? 'Saving...' : 'Mark Received'}
+                                  </button>
+                                ) : (
+                                  <span style={{ fontSize: '0.76rem', color: '#15803d', fontWeight: 600 }}>Cleared ✓</span>
+                                )}
+                              </td>
+                            </tr>
+                          ))
+                        )}
+                      </tbody>
+                    </table>
+                  </div>
+                </>
+              )}
+
+              {/* MODULE 3 & PHASE 3: BRANCH-SCOPED ATTENDANCE TRACKER */}
+              {activeTab === 'attendance' && (
+                <>
+                  <div className="adm-panel-head">
+                    <h2>Branch-Scoped Attendance Tracker</h2>
+                    <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+                      <button type="button" className="adm-btn-light sm" onClick={exportAttendanceCsv}>
+                        Export CSV
+                      </button>
+                      <button type="button" className="adm-btn-light sm" onClick={() => window.print()}>
+                        Print Report
+                      </button>
+                      <button
+                        type="button"
+                        className="adm-btn-gold sm"
+                        onClick={() => {
+                          const targetBranch = attBranchTab && attBranchTab !== 'ALL'
+                            ? attBranchTab
+                            : selectedBranchId || String(dashboard?.branches?.[0]?.id || '');
+                          setBatchForm({
+                            branchId: targetBranch,
+                            name: '',
+                            courseName: 'Kuchipudi',
+                            masterUserId: String(dashboard?.masters?.[0]?.id || ''),
+                            scheduleDays: 'Mon, Wed, Fri',
+                            startTime: '05:00 PM',
+                            endTime: '06:00 PM',
+                            studentIds: [],
+                          });
+                          setBatchModalOpen(true);
+                        }}
+                      >
+                        + Create Batch
+                      </button>
+                    </div>
+                  </div>
+
+                  {/* Branch Tabs (Super Admin defaults to Bhimadolu, can switch across all 5 + All Branches) */}
+                  <div className="adm-att-branch-tabs" role="tablist" aria-label="Branch Attendance Tabs">
+                    {isSuperAdmin && (
+                      <button
+                        type="button"
+                        className={`adm-filter-pill ${attBranchTab === 'ALL' ? 'active' : ''}`}
+                        onClick={() => setAttBranchTab('ALL')}
+                      >
+                        All 5 Branches
+                      </button>
+                    )}
+                    {(dashboard?.branches || []).map((b) => {
+                      if (!isSuperAdmin && Number(currentUser?.branchId) !== Number(b.id)) return null;
+                      const active = String(attBranchTab) === String(b.id);
+                      return (
+                        <button
+                          type="button"
+                          key={b.id}
+                          className={`adm-filter-pill ${active ? 'active' : ''}`}
+                          onClick={() => setAttBranchTab(String(b.id))}
+                        >
+                          {b.name} ({b.baseCode})
+                        </button>
+                      );
+                    })}
+                  </div>
+
+                  {/* Sub-views & Discipline / Date Filters */}
+                  <div className="adm-att-controls">
+                    <div className="adm-att-subtabs">
+                      <button
+                        type="button"
+                        className={`adm-subtab-btn ${attSubTab === 'students' ? 'active' : ''}`}
+                        onClick={() => setAttSubTab('students')}
+                      >
+                        Student Attendance ({attStudentReport.summary?.total || 0})
+                      </button>
+                      <button
+                        type="button"
+                        className={`adm-subtab-btn ${attSubTab === 'masters' ? 'active' : ''}`}
+                        onClick={() => setAttSubTab('masters')}
+                      >
+                        Master Duty Attendance ({attMasterReport.summary?.totalShifts || 0})
+                      </button>
+                    </div>
+
+                    <div className="adm-att-filters">
+                      {attSubTab === 'students' && (
+                        <select
+                          value={attCourseFilter}
+                          onChange={(e) => setAttCourseFilter(e.target.value)}
+                          aria-label="Filter by discipline"
+                        >
+                          <option value="">All Courses / Disciplines</option>
+                          <option value="Dance">Dance (All Styles)</option>
+                          <option value="Bharatanatyam">Bharatanatyam</option>
+                          <option value="Kuchipudi">Kuchipudi</option>
+                          <option value="Western Dance">Western Dance</option>
+                          <option value="Folk Dance">Folk Dance</option>
+                          <option value="Kolahalam">Kolahalam</option>
+                          <option value="Music">Music (All)</option>
+                          <option value="Acting">Acting</option>
+                          <option value="Shotokan Karate">Shotokan Karate</option>
+                        </select>
+                      )}
+                      <input
+                        type="date"
+                        value={attDateFilter}
+                        onChange={(e) => setAttDateFilter(e.target.value)}
+                        aria-label="Filter attendance date"
+                      />
+                      {attDateFilter && (
+                        <button type="button" className="adm-btn-light sm" onClick={() => setAttDateFilter('')}>
+                          Clear Date
+                        </button>
+                      )}
+                    </div>
+                  </div>
+
+                  {attSubTab === 'students' ? (
+                    <>
+                      <div className="adm-att-kpis">
+                        <div><span>Total Records</span><strong>{attStudentReport.summary?.total ?? 0}</strong></div>
+                        <div><span>Present</span><strong style={{ color: '#15803d' }}>{attStudentReport.summary?.present ?? 0}</strong></div>
+                        <div><span>Absent</span><strong style={{ color: '#b91c1c' }}>{attStudentReport.summary?.absent ?? 0}</strong></div>
+                        <div><span>Attendance Rate</span><strong>{attStudentReport.summary?.ratePct ?? 0}%</strong></div>
+                      </div>
+
+                      <div className="adm-batch-cards" style={{ marginTop: 14 }}>
+                        {batches
+                          .filter((b) => {
+                            const effBranch = isSuperAdmin
+                              ? (attBranchTab === 'ALL' ? null : Number(attBranchTab))
+                              : Number(currentUser?.branchId);
+                            if (effBranch && Number(b.branchId) !== effBranch) return false;
+                            return true;
+                          })
+                          .map((b) => (
+                            <div className="adm-batch-card" key={b.id}>
+                              <strong>{b.name}</strong>
+                              <span>{b.courseName} · {b.branchName}</span>
+                              <small>Master: {b.masterName || 'Unassigned'} · {b.scheduleDays} ({b.startTime} - {b.endTime})</small>
+                              <small>Roster: {b.students?.length || 0} student(s)</small>
+                            </div>
+                          ))}
+                      </div>
+
+                      <h3 style={{ fontSize: '0.94rem', margin: '18px 0 10px' }}>
+                        Student Attendance Ledger {attReportLoading ? '(Updating...)' : ''}
+                      </h3>
+                      <div className="adm-table-wrap">
+                        <table className="adm-table">
+                          <thead>
+                            <tr><th>Date</th><th>Student</th><th>Branch</th><th>Course / Batch</th><th>Marked By</th><th>Status</th></tr>
+                          </thead>
+                          <tbody>
+                            {(attStudentReport.records || []).length === 0 ? (
+                              <tr><td colSpan={6} style={{ textAlign: 'center', color: '#64748b' }}>No student attendance records match the current branch/course filter.</td></tr>
+                            ) : (
+                              attStudentReport.records.map((rec) => (
+                                <tr key={rec.id}>
+                                  <td>{formatDate(rec.attendanceDate)}</td>
+                                  <td><strong>{rec.studentName}</strong> <small>({rec.academyId})</small></td>
+                                  <td>{rec.branchName || '—'}</td>
+                                  <td><strong>{rec.courseName}</strong> · <small>{rec.batchName}</small></td>
+                                  <td>{rec.markedByName || 'Instructor'}</td>
+                                  <td><span className={`adm-status att-${rec.status}`}>{rec.status}</span></td>
+                                </tr>
+                              ))
+                            )}
+                          </tbody>
+                        </table>
+                      </div>
+                    </>
+                  ) : (
+                    <>
+                      <div className="adm-att-kpis">
+                        <div><span>Total Duty Shifts</span><strong>{attMasterReport.summary?.totalShifts ?? 0}</strong></div>
+                        <div><span>Active On Duty</span><strong style={{ color: '#15803d' }}>{attMasterReport.summary?.activeNow ?? 0}</strong></div>
+                        <div><span>Completed Shifts</span><strong>{attMasterReport.summary?.completedCount ?? 0}</strong></div>
+                        <div><span>Logged Hours</span><strong>{((attMasterReport.summary?.totalMinutes || 0) / 60).toFixed(1)} hrs</strong></div>
+                      </div>
+
+                      <div className="adm-table-wrap" style={{ marginTop: 14 }}>
+                        <table className="adm-table">
+                          <thead>
+                            <tr><th>Work Date</th><th>Master</th><th>Branch</th><th>Discipline</th><th>Punch In</th><th>Punch Out</th><th>Duration</th><th>Status</th></tr>
+                          </thead>
+                          <tbody>
+                            {(attMasterReport.records || []).length === 0 ? (
+                              <tr><td colSpan={8} style={{ textAlign: 'center', color: '#64748b' }}>No master punch-in/punch-out logs for the selected branch/date.</td></tr>
+                            ) : (
+                              attMasterReport.records.map((rec) => (
+                                <tr key={rec.id}>
+                                  <td>{formatDate(rec.workDate)}</td>
+                                  <td><strong>{rec.masterName}</strong> <small>({rec.academyId})</small></td>
+                                  <td>{rec.branchName || '—'}</td>
+                                  <td>{rec.specialization}</td>
+                                  <td>{rec.punchInAt ? new Date(rec.punchInAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) : '—'}</td>
+                                  <td>{rec.punchOutAt ? new Date(rec.punchOutAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) : 'In Progress'}</td>
+                                  <td>{Math.floor((rec.totalMinutes || 0) / 60)}h {(rec.totalMinutes || 0) % 60}m</td>
+                                  <td>
+                                    <span className={`adm-status ${rec.status === 'active' ? 'att-present' : 'st-active'}`}>
+                                      {rec.status === 'active' ? 'On Duty' : 'Completed'}
+                                    </span>
+                                  </td>
+                                </tr>
+                              ))
+                            )}
+                          </tbody>
+                        </table>
+                      </div>
+                    </>
+                  )}
+                </>
+              )}
+
+              {/* MODULE 4: AWARDS & CHOREOGRAPHY TRACKING */}
+              {activeTab === 'awards' && (
+                <>
+                  <div className="adm-panel-head">
+                    <h2>Awards, Performances &amp; Master Choreographies</h2>
+                    <button
+                      type="button"
+                      className="adm-btn-gold sm"
+                      onClick={() => {
+                        setAwardForm({
+                          recipientType: 'student',
+                          userId: String(dashboard?.students?.[0]?.id || ''),
+                          title: '',
+                          category: 'first_prize',
+                          eventName: '',
+                          awardDate: new Date().toISOString().slice(0, 10),
+                        });
+                        setAwardModalOpen(true);
+                      }}
+                    >
+                      + Record Student / Master Award
+                    </button>
+                  </div>
+
+                  <div className="adm-table-wrap">
+                    <table className="adm-table">
+                      <thead>
+                        <tr><th>Routine / Song</th><th>Master</th><th>Category</th><th>Progress %</th><th>Assigned Students</th></tr>
+                      </thead>
+                      <tbody>
+                        {(dashboard?.choreographies || []).length === 0 ? (
+                          <tr><td colSpan={5} style={{ textAlign: 'center', color: '#64748b' }}>No choreographies logged by masters yet.</td></tr>
+                        ) : (
+                          dashboard.choreographies.map((c) => (
+                            <tr key={c.id}>
+                              <td><strong>{c.title}</strong></td>
+                              <td>{c.masterName}</td>
+                              <td>{c.category}</td>
+                              <td>{c.progressPct}%</td>
+                              <td>{c.studentsCount}</td>
+                            </tr>
+                          ))
+                        )}
+                      </tbody>
+                    </table>
+                  </div>
+                </>
+              )}
+
               {activeTab === 'branch-admins' && isSuperAdmin && (
                 <>
                   <div className="adm-panel-head">
                     <h2>Branch Admins &amp; Super Admins</h2>
                     <div style={{ display: 'flex', gap: 8 }}>
-                      <button
-                        type="button"
-                        className="adm-btn-gold sm"
-                        onClick={() => openAddAdmin('branch_admin')}
-                      >
-                        + Add Branch Admin
-                      </button>
-                      <button
-                        type="button"
-                        className="adm-btn-light sm"
-                        onClick={() => openAddAdmin('super_admin')}
-                      >
-                        + Add Super Admin
-                      </button>
+                      <button type="button" className="adm-btn-gold sm" onClick={() => openAddAdmin('branch_admin')}>+ Add Branch Admin</button>
+                      <button type="button" className="adm-btn-light sm" onClick={() => openAddAdmin('super_admin')}>+ Add Super Admin</button>
                     </div>
                   </div>
                   <div className="adm-table-wrap">
                     <table className="adm-table">
                       <thead>
-                        <tr>
-                          <th>Admin Name</th>
-                          <th>Role</th>
-                          <th>Assigned Branch</th>
-                          <th>Academy ID</th>
-                          <th>Status</th>
-                          <th>Last Login</th>
-                        </tr>
+                        <tr><th>Admin Name</th><th>Role</th><th>Assigned Branch</th><th>Academy ID</th><th>Status</th><th>Last Login</th></tr>
                       </thead>
                       <tbody>
                         {filteredAdmins.map((u) => (
@@ -813,9 +1711,7 @@ export default function AdminDashboard({ initialTab = 'dashboard' }) {
                             </td>
                             <td>{u.branchName || 'All Branches'}</td>
                             <td><code className="adm-id-code">{u.academyId}</code></td>
-                            <td>
-                              <span className={`adm-status st-${u.status}`}>{u.status}</span>
-                            </td>
+                            <td><span className={`adm-status st-${u.status}`}>{u.status}</span></td>
                             <td>{u.lastLoginAt ? formatRelative(u.lastLoginAt) : 'Never'}</td>
                           </tr>
                         ))}
@@ -825,32 +1721,12 @@ export default function AdminDashboard({ initialTab = 'dashboard' }) {
                 </>
               )}
 
-              {['attendance', 'fees', 'awards'].includes(activeTab) && (
-                <div className="adm-phase-placeholder">
-                  <span className="adm-status st-pending_approval">Phase 2 Roadmap Module</span>
-                  <h2>
-                    {activeTab === 'attendance'
-                      ? 'Attendance Tracker'
-                      : activeTab === 'fees'
-                        ? 'Fees & Payments Ledger'
-                        : 'Awards & Performances'}
-                  </h2>
-                  <p>
-                    Your Phase 1 user accounts, branch assignments, and unique IDs (`RRA2026...`) are ready in PostgreSQL.
-                    This module will connect to those student and master records in Phase 2.
-                  </p>
-                </div>
-              )}
-
               {activeTab === 'settings' && (
                 <div>
-                  <div className="adm-panel-head">
-                    <h2>System Settings &amp; Branch Codes</h2>
-                  </div>
+                  <div className="adm-panel-head"><h2>System Settings &amp; Branch Codes</h2></div>
                   <div className="adm-settings-box">
                     <p><strong>Signed in as:</strong> {currentUser?.fullName} ({currentUser?.academyId})</p>
                     <p><strong>Role:</strong> {currentUser?.role}</p>
-                    <p><strong>Seeded Branches &amp; Atomic ID Prefixes:</strong></p>
                     <div className="adm-branch-code-list">
                       {(dashboard?.branches || []).map((b) => (
                         <div className="adm-branch-chip" key={b.id}>
@@ -869,19 +1745,33 @@ export default function AdminDashboard({ initialTab = 'dashboard' }) {
               <div className="adm-rail-card">
                 <h3>Quick Actions</h3>
                 <div className="adm-quick-list">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setLookupResults([]);
+                      setLookupQuery('');
+                      setReEnrollModalOpen(true);
+                    }}
+                  >
+                    <span>↺</span> Re-Enroll Existing Student
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setWaMode('pending_fees');
+                      setWaModalOpen(true);
+                      handleGenerateWhatsApp('pending_fees');
+                    }}
+                  >
+                    <span>✉</span> Push Pending Fee Reminders
+                  </button>
                   {isSuperAdmin && (
                     <>
-                      <button type="button" onClick={() => openAddAdmin('branch_admin')}>
-                        <span>+</span> Add Branch Admin
-                      </button>
-                      <button type="button" onClick={() => openAddAdmin('super_admin')}>
-                        <span>+</span> Add Super Admin
-                      </button>
+                      <button type="button" onClick={() => openAddAdmin('branch_admin')}><span>+</span> Add Branch Admin</button>
+                      <button type="button" onClick={() => openAddAdmin('super_admin')}><span>+</span> Add Super Admin</button>
                     </>
                   )}
-                  <button type="button" onClick={exportCsv}>
-                    <span>↓</span> Export Registration Report
-                  </button>
+                  <button type="button" onClick={exportCsv}><span>↓</span> Export Registration Report</button>
                 </div>
               </div>
 
@@ -892,10 +1782,7 @@ export default function AdminDashboard({ initialTab = 'dashboard' }) {
                 ) : (
                   <ul className="adm-breakdown-list">
                     {dashboard.staffBreakdown.map((item) => (
-                      <li key={item.specialization}>
-                        <span>{item.specialization}</span>
-                        <strong>{item.count}</strong>
-                      </li>
+                      <li key={item.specialization}><span>{item.specialization}</span><strong>{item.count}</strong></li>
                     ))}
                   </ul>
                 )}
@@ -911,12 +1798,8 @@ export default function AdminDashboard({ initialTab = 'dashboard' }) {
                       <li key={l.id}>
                         <div className="adm-login-dot" />
                         <div>
-                          <strong>
-                            {l.fullName} ({l.branchName || 'Central'})
-                          </strong>
-                          <small>
-                            {l.academyId} · {formatRelative(l.lastLoginAt)}
-                          </small>
+                          <strong>{l.fullName} ({l.branchName || 'Central'})</strong>
+                          <small>{l.academyId} · {formatRelative(l.lastLoginAt)}</small>
                         </div>
                       </li>
                     ))}
@@ -925,61 +1808,457 @@ export default function AdminDashboard({ initialTab = 'dashboard' }) {
               </div>
             </aside>
           </div>
+            </>
+          )}
         </main>
       </div>
 
-      {/* APPLICANT REVIEW & APPROVAL MODAL */}
+      {/* UPGRADED REVIEW & APPROVE MODAL (Module 1) */}
       {reviewUser && (
         <div className="adm-modal-backdrop" onClick={() => setReviewUser(null)}>
-          <div className="adm-modal" onClick={(e) => e.stopPropagation()}>
+          <div className="adm-modal wide" onClick={(e) => e.stopPropagation()}>
             <div className="adm-modal-head">
-              <h3>Review Applicant</h3>
-              <button type="button" onClick={() => setReviewUser(null)} aria-label="Close">×</button>
+              <h3>Review &amp; Approve Applicant</h3>
+              <button type="button" onClick={() => setReviewUser(null)}>×</button>
             </div>
             <div className="adm-review-body">
               {reviewUser.photoUrl ? (
                 <img src={reviewUser.photoUrl} alt={reviewUser.fullName} className="adm-review-photo" />
               ) : (
-                <div className="adm-review-photo placeholder">
-                  {(reviewUser.fullName || 'U')[0].toUpperCase()}
-                </div>
+                <div className="adm-review-photo placeholder">{(reviewUser.fullName || 'U')[0].toUpperCase()}</div>
               )}
               <div>
                 <h4>{reviewUser.fullName}</h4>
                 <p><strong>Academy ID:</strong> <code>{reviewUser.academyId}</code></p>
-                <p><strong>Role:</strong> {reviewUser.role === 'master' ? 'Master (Instructor)' : 'Student / Parent'}</p>
-                <p><strong>Branch:</strong> {reviewUser.branchName} ({reviewUser.branchCode})</p>
-                <p><strong>Mobile:</strong> {reviewUser.mobileNumber}</p>
-                {reviewUser.email && <p><strong>Email:</strong> {reviewUser.email}</p>}
-                {reviewUser.guardianName && (
-                  <p>
-                    <strong>Guardian:</strong> {reviewUser.guardianName}
-                    {reviewUser.guardianRel ? ` (${reviewUser.guardianRel})` : ''}
-                  </p>
-                )}
-                {reviewUser.specialization && (
-                  <p><strong>Specialization:</strong> {reviewUser.specialization}</p>
-                )}
+                <p><strong>Branch:</strong> {reviewUser.branchName} ({reviewUser.branchCode}) · <strong>Mobile:</strong> {reviewUser.mobileNumber}</p>
+                {reviewUser.guardianName && <p><strong>Guardian:</strong> {reviewUser.guardianName}</p>}
               </div>
             </div>
+
+            {reviewUser.role === 'student_parent' && (
+              <div className="adm-modal-form">
+                <label>
+                  <span>Actual Joining Date (Sets Monthly Billing Cycle Day)</span>
+                  <input
+                    type="date"
+                    value={approveForm.joining_date}
+                    onChange={(e) => setApproveForm((f) => ({ ...f, joining_date: e.target.value }))}
+                  />
+                </label>
+
+                <div>
+                  <span style={{ fontSize: '0.8rem', fontWeight: 600, color: '#334155', display: 'block', marginBottom: 6 }}>
+                    Enroll in Multiple Courses (Linked to single Academy ID)
+                  </span>
+                  <div className="adm-course-checks">
+                    {COURSE_OPTIONS.map((c) => (
+                      <label key={c} className="adm-check-pill">
+                        <input
+                          type="checkbox"
+                          checked={approveForm.courses.includes(c)}
+                          onChange={() => toggleCourseIn(setApproveForm, 'courses', c)}
+                        />
+                        <span>{c}</span>
+                      </label>
+                    ))}
+                  </div>
+                </div>
+
+                <div className="adm-two-col">
+                  <label>
+                    <span>Monthly Fee (₹)</span>
+                    <input
+                      type="number"
+                      value={approveForm.custom_monthly_fee}
+                      onChange={(e) => setApproveForm((f) => ({ ...f, custom_monthly_fee: e.target.value }))}
+                    />
+                  </label>
+                  <label>
+                    <span>Sibling / Fee Concession (₹)</span>
+                    <input
+                      type="number"
+                      value={approveForm.sibling_concession}
+                      onChange={(e) => setApproveForm((f) => ({ ...f, sibling_concession: e.target.value }))}
+                    />
+                  </label>
+                </div>
+
+                <label className="adm-inline-check">
+                  <input
+                    type="checkbox"
+                    checked={approveForm.initial_advance_paid}
+                    onChange={(e) => setApproveForm((f) => ({ ...f, initial_advance_paid: e.target.checked }))}
+                  />
+                  <span>Log Initial Advance Received now (Blue Ledger Entry + Receipt)</span>
+                </label>
+              </div>
+            )}
+
             <div className="adm-modal-actions">
-              <button
-                type="button"
-                className="adm-btn-light"
-                disabled={busyId === reviewUser.id}
-                onClick={() => handleStatusChange(reviewUser.id, 'inactive')}
-              >
+              {reviewUser.role === 'student_parent' && (
+                <button
+                  type="button"
+                  className="adm-btn-light"
+                  onClick={() => setProgressStudentId(reviewUser.id)}
+                >
+                  Generate Progress Card
+                </button>
+              )}
+              <button type="button" className="adm-btn-light" disabled={busyId === reviewUser.id} onClick={() => handleStatusChange(reviewUser.id, 'inactive')}>
                 Reject
               </button>
               <button
                 type="button"
                 className="adm-btn-gold"
                 disabled={busyId === reviewUser.id}
-                onClick={() => handleStatusChange(reviewUser.id, 'active')}
+                onClick={() => handleStatusChange(reviewUser.id, 'active', reviewUser.role === 'student_parent' ? approveForm : {})}
               >
-                {busyId === reviewUser.id ? 'Updating...' : 'Confirm & Approve'}
+                {busyId === reviewUser.id ? 'Activating...' : 'Confirm & Approve'}
               </button>
             </div>
+          </div>
+        </div>
+      )}
+
+      {/* DIRECT STUDENT ENTRY MODAL */}
+      {directModalOpen && (
+        <div className="adm-modal-backdrop" onClick={() => setDirectModalOpen(false)}>
+          <div className="adm-modal wide" onClick={(e) => e.stopPropagation()}>
+            <div className="adm-modal-head">
+              <h3>On-Site Direct Student Entry</h3>
+              <button type="button" onClick={() => setDirectModalOpen(false)}>×</button>
+            </div>
+            <form className="adm-modal-form" onSubmit={handleCreateDirectStudent} noValidate>
+              <div className="adm-two-col">
+                <label>
+                  <span>Branch *</span>
+                  <select
+                    value={directForm.branch_id}
+                    disabled={!isSuperAdmin}
+                    onChange={(e) => setDirectForm((f) => ({ ...f, branch_id: e.target.value }))}
+                  >
+                    {(dashboard?.branches || []).map((b) => (
+                      <option key={b.id} value={b.id}>{b.name}</option>
+                    ))}
+                  </select>
+                </label>
+                <label>
+                  <span>Joining Date</span>
+                  <input type="date" value={directForm.joining_date} onChange={(e) => setDirectForm((f) => ({ ...f, joining_date: e.target.value }))} />
+                </label>
+              </div>
+
+              <div className="adm-two-col">
+                <label><span>Full Name *</span><input value={directForm.full_name} onChange={(e) => setDirectForm((f) => ({ ...f, full_name: e.target.value }))} /></label>
+                <label><span>Mobile Number *</span><input maxLength={10} value={directForm.mobile_number} onChange={(e) => setDirectForm((f) => ({ ...f, mobile_number: e.target.value }))} /></label>
+              </div>
+
+              <div className="adm-two-col">
+                <label><span>Parent / Guardian Name</span><input value={directForm.guardian_name} onChange={(e) => setDirectForm((f) => ({ ...f, guardian_name: e.target.value }))} /></label>
+                <label><span>Initial Portal Password *</span><input type="password" value={directForm.password} onChange={(e) => setDirectForm((f) => ({ ...f, password: e.target.value }))} /></label>
+              </div>
+
+              <div>
+                <span style={{ fontSize: '0.8rem', fontWeight: 600, color: '#334155', display: 'block', marginBottom: 6 }}>Courses</span>
+                <div className="adm-course-checks">
+                  {COURSE_OPTIONS.map((c) => (
+                    <label key={c} className="adm-check-pill">
+                      <input type="checkbox" checked={directForm.courses.includes(c)} onChange={() => toggleCourseIn(setDirectForm, 'courses', c)} />
+                      <span>{c}</span>
+                    </label>
+                  ))}
+                </div>
+              </div>
+
+              <div className="adm-two-col">
+                <label><span>Monthly Fee (₹)</span><input type="number" placeholder="Auto by branch" value={directForm.custom_monthly_fee} onChange={(e) => setDirectForm((f) => ({ ...f, custom_monthly_fee: e.target.value }))} /></label>
+                <label><span>Sibling Concession (₹)</span><input type="number" value={directForm.sibling_concession} onChange={(e) => setDirectForm((f) => ({ ...f, sibling_concession: e.target.value }))} /></label>
+              </div>
+
+              <label className="adm-inline-check">
+                <input type="checkbox" checked={directForm.initial_advance_paid} onChange={(e) => setDirectForm((f) => ({ ...f, initial_advance_paid: e.target.checked }))} />
+                <span>Mark Initial Advance Received</span>
+              </label>
+
+              {directErr && <div className="adm-error-banner">{directErr}</div>}
+
+              <div className="adm-modal-actions">
+                <button type="button" className="adm-btn-light" onClick={() => setDirectModalOpen(false)}>Cancel</button>
+                <button type="submit" className="adm-btn-gold" disabled={directBusy}>{directBusy ? 'Enrolling...' : 'Create Active Student'}</button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
+
+      {/* RE-ENROLLMENT LOOKUP MODAL */}
+      {reEnrollModalOpen && (
+        <div className="adm-modal-backdrop" onClick={() => setReEnrollModalOpen(false)}>
+          <div className="adm-modal wide" onClick={(e) => e.stopPropagation()}>
+            <div className="adm-modal-head">
+              <h3>Re-Enrollment Lookup (Preserve Original Academy ID)</h3>
+              <button type="button" onClick={() => setReEnrollModalOpen(false)}>×</button>
+            </div>
+            <form onSubmit={handleLookupStudents} style={{ display: 'flex', gap: 8, marginBottom: 14 }}>
+              <input
+                style={{ flex: 1, padding: '8px 11px', borderRadius: 8, border: '1px solid #cbd5e1' }}
+                placeholder="Enter Academy ID (e.g. RRA20261001), mobile, or name..."
+                value={lookupQuery}
+                onChange={(e) => setLookupQuery(e.target.value)}
+              />
+              <button type="submit" className="adm-btn-gold" disabled={lookupBusy}>{lookupBusy ? 'Searching...' : 'Search'}</button>
+            </form>
+
+            <div style={{ marginBottom: 12 }}>
+              <span style={{ fontSize: '0.8rem', fontWeight: 600, display: 'block', marginBottom: 6 }}>Courses to Activate on Re-Join:</span>
+              <div className="adm-course-checks">
+                {COURSE_OPTIONS.map((c) => (
+                  <label key={c} className="adm-check-pill">
+                    <input
+                      type="checkbox"
+                      checked={reEnrollCourses.includes(c)}
+                      onChange={() => setReEnrollCourses((prev) => prev.includes(c) ? prev.filter((x) => x !== c) : [...prev, c])}
+                    />
+                    <span>{c}</span>
+                  </label>
+                ))}
+              </div>
+            </div>
+
+            {lookupResults.map((stu) => (
+              <div key={stu.id} className="adm-lookup-row">
+                <div>
+                  <strong>{stu.fullName} ({stu.academyId})</strong>
+                  <small style={{ display: 'block', color: '#64748b' }}>
+                    {stu.branchName} · Status: {stu.status} · Prior courses: {stu.enrollments?.map((e) => e.courseName).join(', ') || 'None'}
+                  </small>
+                </div>
+                <button type="button" className="adm-btn-gold sm" disabled={busyId === stu.id} onClick={() => handleReEnroll(stu)}>
+                  Re-Enroll Same ID
+                </button>
+              </div>
+            ))}
+          </div>
+        </div>
+      )}
+
+      {/* EXTRA / UNIFORM FEE MODAL */}
+      {extraModalOpen && (
+        <div className="adm-modal-backdrop" onClick={() => setExtraModalOpen(false)}>
+          <div className="adm-modal" onClick={(e) => e.stopPropagation()}>
+            <div className="adm-modal-head"><h3>Add Uniform / Extra Fee</h3><button type="button" onClick={() => setExtraModalOpen(false)}>×</button></div>
+            <form className="adm-modal-form" onSubmit={handleAddExtraFee}>
+              <label>
+                <span>Student *</span>
+                <select value={extraForm.studentUserId} onChange={(e) => setExtraForm((f) => ({ ...f, studentUserId: e.target.value }))}>
+                  {(dashboard?.students || []).map((s) => (
+                    <option key={s.id} value={s.id}>{s.fullName} ({s.academyId})</option>
+                  ))}
+                </select>
+              </label>
+              <label>
+                <span>Fee Bucket</span>
+                <select value={extraForm.bucket} onChange={(e) => setExtraForm((f) => ({ ...f, bucket: e.target.value }))}>
+                  <option value="uniform">Uniform Fee</option>
+                  <option value="extra">Special / Costume / Exam Fee</option>
+                </select>
+              </label>
+              <label><span>Description / Label *</span><input value={extraForm.periodLabel} onChange={(e) => setExtraForm((f) => ({ ...f, periodLabel: e.target.value }))} /></label>
+              <label><span>Amount (₹) *</span><input type="number" value={extraForm.amountDue} onChange={(e) => setExtraForm((f) => ({ ...f, amountDue: e.target.value }))} /></label>
+              <div className="adm-modal-actions">
+                <button type="button" className="adm-btn-light" onClick={() => setExtraModalOpen(false)}>Cancel</button>
+                <button type="submit" className="adm-btn-gold">Add Invoice</button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
+
+      {/* CREATE BATCH MODAL */}
+      {batchModalOpen && (
+        <div className="adm-modal-backdrop" onClick={() => setBatchModalOpen(false)}>
+          <div className="adm-modal wide" onClick={(e) => e.stopPropagation()}>
+            <div className="adm-modal-head"><h3>Create Class Batch</h3><button type="button" onClick={() => setBatchModalOpen(false)}>×</button></div>
+            <form className="adm-modal-form" onSubmit={handleCreateBatch}>
+              <div className="adm-two-col">
+                <label>
+                  <span>Branch</span>
+                  <select value={batchForm.branchId} disabled={!isSuperAdmin} onChange={(e) => setBatchForm((f) => ({ ...f, branchId: e.target.value }))}>
+                    {(dashboard?.branches || []).map((b) => <option key={b.id} value={b.id}>{b.name}</option>)}
+                  </select>
+                </label>
+                <label>
+                  <span>Assigned Master</span>
+                  <select value={batchForm.masterUserId} onChange={(e) => setBatchForm((f) => ({ ...f, masterUserId: e.target.value }))}>
+                    <option value="">Select Master</option>
+                    {(dashboard?.masters || []).map((m) => <option key={m.id} value={m.id}>{m.fullName} ({m.branchName})</option>)}
+                  </select>
+                </label>
+              </div>
+              <div className="adm-two-col">
+                <label><span>Batch Name *</span><input required placeholder="e.g. Evening Kuchipudi Group A" value={batchForm.name} onChange={(e) => setBatchForm((f) => ({ ...f, name: e.target.value }))} /></label>
+                <label>
+                  <span>Course</span>
+                  <select value={batchForm.courseName} onChange={(e) => setBatchForm((f) => ({ ...f, courseName: e.target.value }))}>
+                    {COURSE_OPTIONS.map((c) => <option key={c} value={c}>{c}</option>)}
+                  </select>
+                </label>
+              </div>
+              <div className="adm-two-col">
+                <label><span>Schedule Days</span><input value={batchForm.scheduleDays} onChange={(e) => setBatchForm((f) => ({ ...f, scheduleDays: e.target.value }))} /></label>
+                <label><span>Timing</span><input value={`${batchForm.startTime} - ${batchForm.endTime}`} onChange={(e) => {
+                  const [st, en] = e.target.value.split('-');
+                  setBatchForm((f) => ({ ...f, startTime: (st || '').trim(), endTime: (en || '').trim() }));
+                }} /></label>
+              </div>
+              <div>
+                <span style={{ fontSize: '0.8rem', fontWeight: 600, display: 'block', marginBottom: 6 }}>Assign Active Students</span>
+                <div className="adm-course-checks">
+                  {(dashboard?.students || []).filter((s) => s.status === 'active').map((s) => (
+                    <label key={s.id} className="adm-check-pill">
+                      <input
+                        type="checkbox"
+                        checked={batchForm.studentIds.includes(s.id)}
+                        onChange={() => toggleCourseIn(setBatchForm, 'studentIds', s.id)}
+                      />
+                      <span>{s.fullName} ({s.academyId})</span>
+                    </label>
+                  ))}
+                </div>
+              </div>
+              <div className="adm-modal-actions">
+                <button type="button" className="adm-btn-light" onClick={() => setBatchModalOpen(false)}>Cancel</button>
+                <button type="submit" className="adm-btn-gold">Create Batch</button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
+
+      {/* SET MASTER SALARY MODAL */}
+      {salaryTarget && (
+        <div className="adm-modal-backdrop" onClick={() => setSalaryTarget(null)}>
+          <div className="adm-modal" onClick={(e) => e.stopPropagation()}>
+            <div className="adm-modal-head"><h3>Assign Monthly Salary</h3><button type="button" onClick={() => setSalaryTarget(null)}>×</button></div>
+            <form className="adm-modal-form" onSubmit={handleSaveSalary}>
+              <p style={{ margin: 0, fontSize: '0.86rem' }}>Master: <strong>{salaryTarget.fullName}</strong> ({salaryTarget.academyId})</p>
+              <label>
+                <span>Monthly Salary (₹)</span>
+                <input type="number" value={salaryInput} onChange={(e) => setSalaryInput(e.target.value)} required />
+              </label>
+              <div className="adm-modal-actions">
+                <button type="button" className="adm-btn-light" onClick={() => setSalaryTarget(null)}>Cancel</button>
+                <button type="submit" className="adm-btn-gold">Save Salary</button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
+
+      {/* RECORD AWARD MODAL */}
+      {awardModalOpen && (
+        <div className="adm-modal-backdrop" onClick={() => setAwardModalOpen(false)}>
+          <div className="adm-modal" onClick={(e) => e.stopPropagation()}>
+            <div className="adm-modal-head"><h3>Record Academy Award</h3><button type="button" onClick={() => setAwardModalOpen(false)}>×</button></div>
+            <form className="adm-modal-form" onSubmit={handleCreateAward}>
+              <label>
+                <span>Recipient Type</span>
+                <select
+                  value={awardForm.recipientType}
+                  onChange={(e) => {
+                    const rt = e.target.value;
+                    const first = rt === 'master' ? dashboard?.masters?.[0]?.id : dashboard?.students?.[0]?.id;
+                    setAwardForm((f) => ({ ...f, recipientType: rt, userId: String(first || '') }));
+                  }}
+                >
+                  <option value="student">Student</option>
+                  <option value="master">Master / Instructor</option>
+                </select>
+              </label>
+              <label>
+                <span>Recipient *</span>
+                <select value={awardForm.userId} onChange={(e) => setAwardForm((f) => ({ ...f, userId: e.target.value }))}>
+                  {(awardForm.recipientType === 'master' ? dashboard?.masters || [] : dashboard?.students || []).map((u) => (
+                    <option key={u.id} value={u.id}>{u.fullName} ({u.academyId})</option>
+                  ))}
+                </select>
+              </label>
+              <label><span>Award Title *</span><input required value={awardForm.title} onChange={(e) => setAwardForm((f) => ({ ...f, title: e.target.value }))} placeholder="e.g. 1st Prize State Level Kuchipudi" /></label>
+              <label>
+                <span>Category</span>
+                <select value={awardForm.category} onChange={(e) => setAwardForm((f) => ({ ...f, category: e.target.value }))}>
+                  <option value="first_prize">First Prize</option>
+                  <option value="medal">Best Performance / Medal</option>
+                  <option value="competition">Competition Participation</option>
+                  <option value="shawl">Special Honour / Shawl</option>
+                  <option value="memento">Memento / Trophy</option>
+                  <option value="certificate">Certificate</option>
+                </select>
+              </label>
+              <label><span>Event / Date</span><input value={awardForm.eventName} onChange={(e) => setAwardForm((f) => ({ ...f, eventName: e.target.value }))} placeholder="Event name" /></label>
+              <div className="adm-modal-actions">
+                <button type="button" className="adm-btn-light" onClick={() => setAwardModalOpen(false)}>Cancel</button>
+                <button type="submit" className="adm-btn-gold">Save Award</button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
+
+      {/* WHATSAPP REMINDERS DRAWER / MODAL */}
+      {waModalOpen && (
+        <div className="adm-modal-backdrop" onClick={() => setWaModalOpen(false)}>
+          <div className="adm-modal wide" onClick={(e) => e.stopPropagation()}>
+            <div className="adm-modal-head"><h3>WhatsApp Fee Reminders &amp; Announcements</h3><button type="button" onClick={() => setWaModalOpen(false)}>×</button></div>
+            <div style={{ display: 'flex', gap: 8, marginBottom: 12 }}>
+              <button
+                type="button"
+                className={waMode === 'pending_fees' ? 'adm-btn-gold sm' : 'adm-btn-light sm'}
+                onClick={() => { setWaMode('pending_fees'); handleGenerateWhatsApp('pending_fees'); }}
+              >
+                Pending Fee Reminders
+              </button>
+              <button
+                type="button"
+                className={waMode === 'custom' ? 'adm-btn-gold sm' : 'adm-btn-light sm'}
+                onClick={() => setWaMode('custom')}
+              >
+                Custom Parent Announcement
+              </button>
+            </div>
+            {waMode === 'custom' && (
+              <div style={{ display: 'flex', gap: 8, marginBottom: 12 }}>
+                <input
+                  style={{ flex: 1, padding: '8px 10px', borderRadius: 8, border: '1px solid #cbd5e1' }}
+                  placeholder="Type announcement to all active parents..."
+                  value={waCustomText}
+                  onChange={(e) => setWaCustomText(e.target.value)}
+                />
+                <button type="button" className="adm-btn-gold sm" onClick={() => handleGenerateWhatsApp('custom')}>Generate Links</button>
+              </div>
+            )}
+
+            {waBusy ? (
+              <p>Building WhatsApp messages...</p>
+            ) : waLinks.length === 0 ? (
+              <p style={{ color: '#64748b', fontSize: '0.85rem' }}>No pending parent fee reminders found for the current filter.</p>
+            ) : (
+              <div style={{ maxHeight: 280, overflowY: 'auto', display: 'flex', flexDirection: 'column', gap: 8 }}>
+                {waLinks.map((item) => (
+                  <div key={item.studentUserId} className="adm-lookup-row">
+                    <div>
+                      <strong>{item.fullName} ({item.academyId})</strong>
+                      <small style={{ display: 'block', color: '#64748b' }}>{item.message}</small>
+                    </div>
+                    {item.whatsappUrl && (
+                      <a href={item.whatsappUrl} target="_blank" rel="noreferrer" className="adm-btn-gold sm" style={{ textDecoration: 'none', whiteSpace: 'nowrap' }}>
+                        Send WhatsApp →
+                      </a>
+                    )}
+                  </div>
+                ))}
+              </div>
+            )}
           </div>
         </div>
       )}
@@ -990,84 +2269,39 @@ export default function AdminDashboard({ initialTab = 'dashboard' }) {
           <div className="adm-modal" onClick={(e) => e.stopPropagation()}>
             <div className="adm-modal-head">
               <h3>{adminModalRole === 'super_admin' ? 'Add Super Admin' : 'Add Branch Admin'}</h3>
-              <button type="button" onClick={() => setAdminModalRole(null)} aria-label="Close">×</button>
+              <button type="button" onClick={() => setAdminModalRole(null)}>×</button>
             </div>
             <form onSubmit={handleCreateAdmin} className="adm-modal-form" noValidate>
               {adminForm.role === 'branch_admin' && (
                 <label>
                   <span>Assigned Branch *</span>
-                  <select
-                    value={adminForm.branch_id}
-                    onChange={(e) => setAdminForm((f) => ({ ...f, branch_id: e.target.value }))}
-                  >
+                  <select value={adminForm.branch_id} onChange={(e) => setAdminForm((f) => ({ ...f, branch_id: e.target.value }))}>
                     <option value="">Select Branch</option>
-                    {(dashboard?.branches || []).map((b) => (
-                      <option key={b.id} value={b.id}>
-                        {b.name} (Code {b.baseCode})
-                      </option>
-                    ))}
+                    {(dashboard?.branches || []).map((b) => <option key={b.id} value={b.id}>{b.name} (Code {b.baseCode})</option>)}
                   </select>
                   {adminErrors.branch_id && <small className="adm-field-err">{adminErrors.branch_id}</small>}
                 </label>
               )}
-
-              <label>
-                <span>Full Name *</span>
-                <input
-                  value={adminForm.full_name}
-                  onChange={(e) => setAdminForm((f) => ({ ...f, full_name: e.target.value }))}
-                  placeholder="Enter full name"
-                />
-                {adminErrors.full_name && <small className="adm-field-err">{adminErrors.full_name}</small>}
-              </label>
-
-              <label>
-                <span>Mobile Number *</span>
-                <input
-                  value={adminForm.mobile_number}
-                  onChange={(e) => setAdminForm((f) => ({ ...f, mobile_number: e.target.value }))}
-                  placeholder="10-digit mobile number"
-                  maxLength={10}
-                />
-                {adminErrors.mobile_number && <small className="adm-field-err">{adminErrors.mobile_number}</small>}
-              </label>
-
-              <label>
-                <span>Email</span>
-                <input
-                  type="email"
-                  value={adminForm.email}
-                  onChange={(e) => setAdminForm((f) => ({ ...f, email: e.target.value }))}
-                  placeholder="admin@example.com"
-                />
-                {adminErrors.email && <small className="adm-field-err">{adminErrors.email}</small>}
-              </label>
-
-              <label>
-                <span>Password *</span>
-                <input
-                  type="password"
-                  value={adminForm.password}
-                  onChange={(e) => setAdminForm((f) => ({ ...f, password: e.target.value }))}
-                  placeholder="Minimum 6 characters"
-                />
-                {adminErrors.password && <small className="adm-field-err">{adminErrors.password}</small>}
-              </label>
-
+              <label><span>Full Name *</span><input value={adminForm.full_name} onChange={(e) => setAdminForm((f) => ({ ...f, full_name: e.target.value }))} /></label>
+              <label><span>Mobile Number *</span><input maxLength={10} value={adminForm.mobile_number} onChange={(e) => setAdminForm((f) => ({ ...f, mobile_number: e.target.value }))} /></label>
+              <label><span>Email</span><input type="email" value={adminForm.email} onChange={(e) => setAdminForm((f) => ({ ...f, email: e.target.value }))} /></label>
+              <label><span>Password *</span><input type="password" value={adminForm.password} onChange={(e) => setAdminForm((f) => ({ ...f, password: e.target.value }))} /></label>
               {adminSubmitError && <div className="adm-error-banner">{adminSubmitError}</div>}
-
               <div className="adm-modal-actions">
-                <button type="button" className="adm-btn-light" onClick={() => setAdminModalRole(null)}>
-                  Cancel
-                </button>
-                <button type="submit" className="adm-btn-gold" disabled={adminSubmitting}>
-                  {adminSubmitting ? 'Creating...' : 'Create Account'}
-                </button>
+                <button type="button" className="adm-btn-light" onClick={() => setAdminModalRole(null)}>Cancel</button>
+                <button type="submit" className="adm-btn-gold" disabled={adminSubmitting}>{adminSubmitting ? 'Creating...' : 'Create Account'}</button>
               </div>
             </form>
           </div>
         </div>
       )}
+
+      <ProgressCardModal
+        open={Boolean(progressStudentId)}
+        onClose={() => setProgressStudentId(null)}
+        studentId={progressStudentId}
+        viewerRole={currentUser?.role}
+      />
     </div>
   );
 }

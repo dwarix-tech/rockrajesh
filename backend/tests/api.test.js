@@ -468,4 +468,550 @@ test('Phase 1: migrations, branches seed, concurrency-safe IDs, multi-identifier
     apiKey: '123456',
     apiSecret: 'secret_abc',
   });
+
+  // 14. PHASE 2: Multi-Course Approval + Initial Advance + Cycle-Based Monthly Billing
+  const approveMultiRes = await fetch(`${baseUrl}/api/admin/users/${regDtBody.user.id}/status`, {
+    method: 'PATCH',
+    headers: { 'Content-Type': 'application/json', Cookie: adminCookie },
+    body: JSON.stringify({
+      status: 'active',
+      joining_date: '2026-10-15',
+      courses: ['Kuchipudi', 'Western Dance'],
+      custom_monthly_fee: 1500,
+      sibling_concession: 200,
+      initial_advance_paid: true,
+    }),
+  });
+  assert.equal(approveMultiRes.status, 200);
+  const approveMultiBody = await approveMultiRes.json();
+  assert.equal(approveMultiBody.user.academyId, `RRA${year}2001`);
+  assert.equal(approveMultiBody.enrollments.length, 2);
+  assert.equal(approveMultiBody.billing.payableAmount, 1300);
+  assert.equal(approveMultiBody.billing.advanceInvoice.status, 'advance');
+  assert.ok(approveMultiBody.whatsappUrl.startsWith('https://wa.me/'));
+
+  // Before next cycle day (Nov 14): must NOT create Nov pending invoice (strictly non-prorated monthly cycles)
+  const syncBeforeRes = await fetch(`${baseUrl}/api/admin/fees/sync-cycles`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', Cookie: adminCookie },
+    body: JSON.stringify({ branchId: byName['Dwaraka Tirumala'].id, referenceDate: '2026-11-14' }),
+  });
+  assert.equal(syncBeforeRes.status, 200);
+  const syncBeforeBody = await syncBeforeRes.json();
+  assert.equal(syncBeforeBody.createdCount, 0);
+
+  // On cycle day (Nov 15): creates exactly 1 pending invoice for Rs.1300
+  const syncOnRes = await fetch(`${baseUrl}/api/admin/fees/sync-cycles`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', Cookie: adminCookie },
+    body: JSON.stringify({ branchId: byName['Dwaraka Tirumala'].id, referenceDate: '2026-11-15' }),
+  });
+  assert.equal(syncOnRes.status, 200);
+  const syncOnBody = await syncOnRes.json();
+  assert.equal(syncOnBody.createdCount, 1);
+  assert.equal(Number(syncOnBody.invoices[0].amount_due), 1300);
+  assert.equal(syncOnBody.invoices[0].status, 'pending');
+
+  // Re-running sync on same day is idempotent (0 duplicates)
+  const syncRepeatRes = await fetch(`${baseUrl}/api/admin/fees/sync-cycles`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', Cookie: adminCookie },
+    body: JSON.stringify({ branchId: byName['Dwaraka Tirumala'].id, referenceDate: '2026-11-15' }),
+  });
+  const syncRepeatBody = await syncRepeatRes.json();
+  assert.equal(syncRepeatBody.createdCount, 0);
+
+  // Bulk WhatsApp fee reminder links
+  const waRemRes = await fetch(`${baseUrl}/api/admin/notifications/whatsapp-reminders`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', Cookie: adminCookie },
+    body: JSON.stringify({ branchId: byName['Dwaraka Tirumala'].id, mode: 'pending_fees' }),
+  });
+  assert.equal(waRemRes.status, 200);
+  const waRemBody = await waRemRes.json();
+  assert.equal(waRemBody.count, 1);
+  assert.match(waRemBody.notifications[0].whatsappUrl, /^https:\/\/wa\.me\/919876543211/);
+
+  // Mark Received flips Red pending -> Green paid & creates receipt
+  const markRecRes = await fetch(`${baseUrl}/api/admin/fees/${syncOnBody.invoices[0].id}/mark-received`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', Cookie: adminCookie },
+    body: JSON.stringify({ paymentMethod: 'UPI' }),
+  });
+  assert.equal(markRecRes.status, 200);
+  const markRecBody = await markRecRes.json();
+  assert.equal(markRecBody.invoice.status, 'paid');
+  assert.match(markRecBody.payment.receipt_number, /^RRA-RCP-/);
+  assert.ok(markRecBody.whatsappUrl.includes('CLEARED'));
+
+  // Student A (Bhimadolu) CANNOT view Student B (Dwaraka Tirumala) receipt!
+  const otherReceiptRes = await fetch(`${baseUrl}/api/portal/fees/receipts/${markRecBody.payment.id}`, {
+    headers: { Cookie: studentCookie },
+  });
+  assert.equal(otherReceiptRes.status, 403);
+
+  // Login as Student B (Meera) & fetch own receipt + portal dashboard
+  const meeraLoginRes = await fetch(`${baseUrl}/api/auth/login`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ identifier: `RRA${year}2001`, password: 'StudentPass2!' }),
+  });
+  const meeraCookie = extractCookie(meeraLoginRes);
+  const ownReceiptRes = await fetch(`${baseUrl}/api/portal/fees/receipts/${markRecBody.payment.id}`, {
+    headers: { Cookie: meeraCookie },
+  });
+  assert.equal(ownReceiptRes.status, 200);
+
+  // 15. Re-enrollment Lookup preserves original Academy ID
+  const directStuRes = await fetch(`${baseUrl}/api/admin/students/direct`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', Cookie: adminCookie },
+    body: JSON.stringify({
+      branch_id: byName['Bhimadolu'].id,
+      full_name: 'Direct Walkin Student',
+      mobile_number: '9777766665',
+      password: 'WalkinPass1!',
+      courses: ['Shotokan Karate'],
+      initial_advance_paid: true,
+    }),
+  });
+  assert.equal(directStuRes.status, 201);
+  const directStuBody = await directStuRes.json();
+  const originalWalkinId = directStuBody.user.academyId;
+
+  // Deactivate then lookup & re-enroll under exact same Academy ID
+  await fetch(`${baseUrl}/api/admin/users/${directStuBody.user.id}/status`, {
+    method: 'PATCH',
+    headers: { 'Content-Type': 'application/json', Cookie: adminCookie },
+    body: JSON.stringify({ status: 'inactive' }),
+  });
+  const lookupRes = await fetch(`${baseUrl}/api/admin/students/lookup?q=${originalWalkinId}`, {
+    headers: { Cookie: adminCookie },
+  });
+  const lookupBody = await lookupRes.json();
+  assert.equal(lookupBody.students.length, 1);
+
+  const reEnrollRes = await fetch(`${baseUrl}/api/admin/students/${directStuBody.user.id}/re-enroll`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', Cookie: adminCookie },
+    body: JSON.stringify({ courses: ['Shotokan Karate', 'Folk Dance'] }),
+  });
+  assert.equal(reEnrollRes.status, 200);
+  const reEnrollBody = await reEnrollRes.json();
+  assert.equal(reEnrollBody.user.academyId, originalWalkinId);
+  assert.equal(reEnrollBody.user.status, 'active');
+  assert.equal(reEnrollBody.enrollments.length, 2);
+
+  // 16. Batches, Master Attendance Marking, Progress Evaluation, Awards & Salary Update
+  const createBatchRes = await fetch(`${baseUrl}/api/admin/batches`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', Cookie: adminCookie },
+    body: JSON.stringify({
+      branchId: byName['Bhimadolu'].id,
+      name: 'Bhimadolu Evening Kuchipudi',
+      courseName: 'Kuchipudi',
+      masterUserId: regMasterBhimBody.user.id,
+      studentIds: [regStuBody.user.id],
+    }),
+  });
+  assert.equal(createBatchRes.status, 201);
+  const createdBatch = (await createBatchRes.json()).batch;
+
+  const markAttRes = await fetch(`${baseUrl}/api/master/batches/${createdBatch.id}/attendance`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', Cookie: masterSessionCookie },
+    body: JSON.stringify({
+      attendanceDate: '2026-12-20',
+      entries: [{ studentUserId: regStuBody.user.id, status: 'present' }],
+    }),
+  });
+  assert.equal(markAttRes.status, 201);
+
+  const evalRes = await fetch(`${baseUrl}/api/master/evaluations`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', Cookie: masterSessionCookie },
+    body: JSON.stringify({
+      studentUserId: regStuBody.user.id,
+      stagePresence: 9,
+      discipline: 10,
+      expressions: 9,
+      confidence: 9,
+      uniformCompliance: 10,
+      notes: 'Excellent footwork and expressions',
+    }),
+  });
+  assert.equal(evalRes.status, 201);
+
+  const awardRes = await fetch(`${baseUrl}/api/admin/awards`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', Cookie: adminCookie },
+    body: JSON.stringify({
+      recipientType: 'student',
+      userId: regStuBody.user.id,
+      title: '1st Prize State Dance Fest',
+      category: 'first_prize',
+    }),
+  });
+  assert.equal(awardRes.status, 201);
+
+  const salaryUpdRes = await fetch(`${baseUrl}/api/admin/masters/${regMasterBhimBody.user.id}`, {
+    method: 'PATCH',
+    headers: { 'Content-Type': 'application/json', Cookie: adminCookie },
+    body: JSON.stringify({ monthlySalary: 28000 }),
+  });
+  assert.equal(salaryUpdRes.status, 200);
+
+  // Student portal dashboard reflects 100% live attendance + evaluation + award!
+  const stuPortalRes = await fetch(`${baseUrl}/api/portal/dashboard`, {
+    headers: { Cookie: studentCookie },
+  });
+  assert.equal(stuPortalRes.status, 200);
+  const stuPortalBody = await stuPortalRes.json();
+  assert.equal(stuPortalBody.attendance.attendedCount, 1);
+  assert.equal(stuPortalBody.attendance.ratePct, 100);
+  assert.equal(stuPortalBody.evaluations.length, 1);
+  assert.equal(stuPortalBody.awards.length, 1);
+
+  // 17. Official Student Progress Card API & Strict RBAC Checks
+  // 17a. Student self-portal progress card (feeSummary gated off unless ?includeFees=1)
+  const selfCardRes = await fetch(`${baseUrl}/api/portal/progress-card`, {
+    headers: { Cookie: studentCookie },
+  });
+  assert.equal(selfCardRes.status, 200);
+  const selfCard = await selfCardRes.json();
+  assert.equal(selfCard.student.academyId, regStuBody.user.academyId);
+  assert.equal(selfCard.attendance.ratePct, 100);
+  assert.equal(selfCard.performance.skills.length, 5);
+  assert.equal(selfCard.performance.overallScore, 94);
+  assert.equal(selfCard.performance.grade, 'A+');
+  assert.equal(selfCard.awardsSummary.totalCount, 1);
+  assert.equal(selfCard.feeSummary, null);
+
+  const selfCardFeesRes = await fetch(`${baseUrl}/api/portal/progress-card?includeFees=1`, {
+    headers: { Cookie: studentCookie },
+  });
+  assert.equal(selfCardFeesRes.status, 200);
+  const selfCardFees = await selfCardFeesRes.json();
+  assert.ok(selfCardFees.feeSummary !== null);
+
+  // 17b. Cross-student access blocked for student_parent
+  const crossStudentRes = await fetch(`${baseUrl}/api/students/${reEnrollBody.user.id}/progress-card`, {
+    headers: { Cookie: studentCookie },
+  });
+  assert.equal(crossStudentRes.status, 403);
+
+  // 17c. Assigned master can view student progress card (without feeSummary)
+  const masterCardRes = await fetch(`${baseUrl}/api/students/${regStuBody.user.id}/progress-card`, {
+    headers: { Cookie: masterSessionCookie },
+  });
+  assert.equal(masterCardRes.status, 200);
+  const masterCard = await masterCardRes.json();
+  assert.equal(masterCard.feeSummary, null);
+  assert.equal(masterCard.signOffs.founderName, 'Sri Rock Rajesh');
+
+  // Unassigned master blocked from unrelated student
+  const masterBlockedRes = await fetch(`${baseUrl}/api/students/${reEnrollBody.user.id}/progress-card`, {
+    headers: { Cookie: masterSessionCookie },
+  });
+  assert.equal(masterBlockedRes.status, 403);
+
+  // 17d. Branch admin scoped strictly to assigned branch
+  const dtAdminRes = await fetch(`${baseUrl}/api/admin/users`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', Cookie: adminCookie },
+    body: JSON.stringify({
+      role: 'branch_admin',
+      branch_id: byName['Dwaraka Tirumala'].id,
+      full_name: 'DT Card Branch Admin',
+      mobile_number: '9988776611',
+      password: 'DtAdminPassword@123',
+    }),
+  });
+  assert.equal(dtAdminRes.status, 201);
+
+  const dtAdminLoginRes = await fetch(`${baseUrl}/api/admin/login`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ identifier: '9988776611', password: 'DtAdminPassword@123' }),
+  });
+  assert.equal(dtAdminLoginRes.status, 200);
+  const dtAdminCookie = extractCookie(dtAdminLoginRes);
+
+  const crossBranchRes = await fetch(`${baseUrl}/api/students/${regStuBody.user.id}/progress-card`, {
+    headers: { Cookie: dtAdminCookie },
+  });
+  assert.equal(crossBranchRes.status, 403);
+
+  // 17e. Super admin gets multi-course student under single academy_id with fee summary
+  const adminMultiCardRes = await fetch(`${baseUrl}/api/students/${reEnrollBody.user.id}/progress-card`, {
+    headers: { Cookie: adminCookie },
+  });
+  assert.equal(adminMultiCardRes.status, 200);
+  const adminMultiCard = await adminMultiCardRes.json();
+  assert.equal(adminMultiCard.student.academyId, originalWalkinId);
+  assert.equal(adminMultiCard.enrollments.length, 2);
+  assert.ok(adminMultiCard.feeSummary !== null);
+
+  // 18. Student Profile Inspector Search & Profile API + Strict Branch RBAC
+  // 18a. Super admin search by academy_id, mobile, and partial name
+  const searchByIdRes = await fetch(`${baseUrl}/api/admin/students/search?q=${encodeURIComponent(regStuBody.user.academyId)}`, {
+    headers: { Cookie: adminCookie },
+  });
+  assert.equal(searchByIdRes.status, 200);
+  const searchByIdBody = await searchByIdRes.json();
+  assert.equal(searchByIdBody.students.length, 1);
+  assert.equal(searchByIdBody.students[0].id, regStuBody.user.id);
+
+  const searchByMobileRes = await fetch(`${baseUrl}/api/admin/students/search?q=${encodeURIComponent(regStuBody.user.mobileNumber)}`, {
+    headers: { Cookie: adminCookie },
+  });
+  assert.equal(searchByMobileRes.status, 200);
+  const searchByMobileBody = await searchByMobileRes.json();
+  assert.equal(searchByMobileBody.students[0].id, regStuBody.user.id);
+
+  const searchByNameRes = await fetch(`${baseUrl}/api/admin/students/search?q=Walk`, {
+    headers: { Cookie: adminCookie },
+  });
+  assert.equal(searchByNameRes.status, 200);
+  const searchByNameBody = await searchByNameRes.json();
+  assert.ok(searchByNameBody.students.some((s) => s.id === reEnrollBody.user.id));
+
+  // Search by category ("dancers") & combined course + branch ("dancer bhimadolu")
+  const searchDancersRes = await fetch(`${baseUrl}/api/admin/students/search?q=dancers`, {
+    headers: { Cookie: adminCookie },
+  });
+  assert.equal(searchDancersRes.status, 200);
+  const searchDancersBody = await searchDancersRes.json();
+  assert.ok(searchDancersBody.students.some((s) => s.id === regDtBody.user.id));
+  assert.ok(searchDancersBody.students.some((s) => s.id === reEnrollBody.user.id));
+
+  const searchBhimDancerRes = await fetch(`${baseUrl}/api/admin/students/search?q=${encodeURIComponent('dancer bhimadolu')}`, {
+    headers: { Cookie: adminCookie },
+  });
+  assert.equal(searchBhimDancerRes.status, 200);
+  const searchBhimDancerBody = await searchBhimDancerRes.json();
+  assert.ok(searchBhimDancerBody.students.some((s) => s.id === reEnrollBody.user.id));
+  assert.ok(!searchBhimDancerBody.students.some((s) => s.id === regDtBody.user.id));
+  assert.ok(searchBhimDancerBody.students.every((s) => s.branchName === 'Bhimadolu'));
+
+  const searchDtDancerRes = await fetch(
+    `${baseUrl}/api/admin/students/search?q=dancer&branchId=${byName['Dwaraka Tirumala'].id}`,
+    { headers: { Cookie: adminCookie } }
+  );
+  assert.equal(searchDtDancerRes.status, 200);
+  const searchDtDancerBody = await searchDtDancerRes.json();
+  assert.ok(searchDtDancerBody.students.some((s) => s.id === regDtBody.user.id));
+  assert.ok(!searchDtDancerBody.students.some((s) => s.id === reEnrollBody.user.id));
+
+  const searchPullaDancerRes = await fetch(
+    `${baseUrl}/api/admin/students/search?q=dancer&branchId=${byName['Pulla'].id}`,
+    { headers: { Cookie: adminCookie } }
+  );
+  assert.equal(searchPullaDancerRes.status, 200);
+  const searchPullaDancerBody = await searchPullaDancerRes.json();
+  assert.equal(searchPullaDancerBody.students.length, 0);
+
+  // 18b. Super admin fetches aggregated profile for Student Profile Inspector
+  const inspectorRes = await fetch(`${baseUrl}/api/admin/students/${regStuBody.user.id}/profile`, {
+    headers: { Cookie: adminCookie },
+  });
+  assert.equal(inspectorRes.status, 200);
+  const inspectorBody = await inspectorRes.json();
+  assert.equal(inspectorBody.profile.academyId, regStuBody.user.academyId);
+  assert.equal(inspectorBody.attendance.ratePct, 100);
+  assert.equal(inspectorBody.evaluations.latest.overallScore, 94);
+  assert.equal(inspectorBody.awardsSummary.totalCount, 1);
+  assert.ok(Array.isArray(inspectorBody.fees.invoices));
+
+  // 18c. Branch admin from Dwaraka Tirumala blocked from viewing Bhimadolu student profile or finding via search
+  const dtSearchRes = await fetch(`${baseUrl}/api/admin/students/search?q=${encodeURIComponent(regStuBody.user.academyId)}`, {
+    headers: { Cookie: dtAdminCookie },
+  });
+  assert.equal(dtSearchRes.status, 200);
+  const dtSearchBody = await dtSearchRes.json();
+  assert.equal(dtSearchBody.students.length, 0);
+
+  const dtInspectorBlockRes = await fetch(`${baseUrl}/api/admin/students/${regStuBody.user.id}/profile`, {
+    headers: { Cookie: dtAdminCookie },
+  });
+  assert.equal(dtInspectorBlockRes.status, 403);
+
+  // 19. Phase 3: Branch-Scoped Attendance System (Bhimadolu multi-master + upsert + portal + admin reports)
+  // Register & approve a Bhimadolu Music Master and a Bhimadolu Classical Vocal + Folk Dance student
+  const musicMasterRegRes = await fetch(`${baseUrl}/api/auth/register/master`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({
+      branch_id: byName['Bhimadolu'].id,
+      full_name: 'Bhimadolu Music Master',
+      mobile_number: '9666655544',
+      password: 'MusicMasterPass@1',
+      specialization: 'Classical Vocal',
+    }),
+  });
+  assert.equal(musicMasterRegRes.status, 201);
+  const musicMasterUser = (await musicMasterRegRes.json()).user;
+
+  await fetch(`${baseUrl}/api/admin/users/${musicMasterUser.id}/status`, {
+    method: 'PATCH',
+    headers: { 'Content-Type': 'application/json', Cookie: adminCookie },
+    body: JSON.stringify({ status: 'active' }),
+  });
+
+  const musicMasterLoginRes = await fetch(`${baseUrl}/api/auth/login`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ identifier: musicMasterUser.academyId, password: 'MusicMasterPass@1' }),
+  });
+  assert.equal(musicMasterLoginRes.status, 200);
+  const musicMasterCookie = extractCookie(musicMasterLoginRes);
+
+  // Create a Bhimadolu Classical Vocal batch for Music Master + Bhimadolu Dance batch for Dance Master
+  const bhimMusicBatchRes = await fetch(`${baseUrl}/api/admin/batches`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', Cookie: adminCookie },
+    body: JSON.stringify({
+      branchId: byName['Bhimadolu'].id,
+      name: 'Bhimadolu Morning Vocal',
+      courseName: 'Classical Vocal',
+      masterUserId: musicMasterUser.id,
+    }),
+  });
+  assert.equal(bhimMusicBatchRes.status, 201);
+  const bhimMusicBatch = (await bhimMusicBatchRes.json()).batch;
+
+  // Enroll existing Bhimadolu student into both Classical Vocal and Folk Dance -> syncs into matching Music batch
+  const multiEnrollRes = await fetch(`${baseUrl}/api/admin/students/${reEnrollBody.user.id}/re-enroll`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', Cookie: adminCookie },
+    body: JSON.stringify({ courses: ['Classical Vocal', 'Folk Dance'] }),
+  });
+  assert.equal(multiEnrollRes.status, 200);
+
+  // Music Master sees ONLY their own Music batch & roster containing the Bhimadolu Classical Vocal student
+  const musicBatchesRes = await fetch(`${baseUrl}/api/master/batches`, {
+    headers: { Cookie: musicMasterCookie },
+  });
+  assert.equal(musicBatchesRes.status, 200);
+  const musicBatchesBody = await musicBatchesRes.json();
+  assert.equal(musicBatchesBody.batches.length, 1);
+  assert.equal(musicBatchesBody.batches[0].id, bhimMusicBatch.id);
+  assert.ok(musicBatchesBody.batches[0].students.some((s) => s.id === reEnrollBody.user.id));
+
+  // Dance Master (masterSessionCookie) CANNOT view or mark Music Master's batch roster (403)
+  const crossDiscViewRes = await fetch(
+    `${baseUrl}/api/master/batches/${bhimMusicBatch.id}/attendance?date=2026-12-21`,
+    { headers: { Cookie: masterSessionCookie } }
+  );
+  assert.equal(crossDiscViewRes.status, 403);
+
+  const crossDiscMarkRes = await fetch(`${baseUrl}/api/master/batches/${bhimMusicBatch.id}/attendance`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', Cookie: masterSessionCookie },
+    body: JSON.stringify({
+      attendanceDate: '2026-12-21',
+      entries: [{ studentUserId: reEnrollBody.user.id, status: 'present' }],
+    }),
+  });
+  assert.equal(crossDiscMarkRes.status, 403);
+
+  // Saving attendance twice on the same date upserts cleanly without creating duplicates
+  const upsert1Res = await fetch(`${baseUrl}/api/master/batches/${bhimMusicBatch.id}/attendance`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', Cookie: musicMasterCookie },
+    body: JSON.stringify({
+      attendanceDate: '2026-12-21',
+      entries: [{ studentUserId: reEnrollBody.user.id, status: 'present' }],
+    }),
+  });
+  assert.equal(upsert1Res.status, 201);
+
+  const upsert2Res = await fetch(`${baseUrl}/api/master/batches/${bhimMusicBatch.id}/attendance`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', Cookie: musicMasterCookie },
+    body: JSON.stringify({
+      attendanceDate: '2026-12-21',
+      entries: [{ studentUserId: reEnrollBody.user.id, status: 'absent', notes: 'Updated after check' }],
+    }),
+  });
+  assert.equal(upsert2Res.status, 201);
+
+  const dateRosterRes = await fetch(
+    `${baseUrl}/api/master/batches/${bhimMusicBatch.id}/attendance?date=2026-12-21`,
+    { headers: { Cookie: musicMasterCookie } }
+  );
+  assert.equal(dateRosterRes.status, 200);
+  const dateRosterBody = await dateRosterRes.json();
+  assert.equal(dateRosterBody.roster.find((s) => s.id === reEnrollBody.user.id)?.status, 'absent');
+
+  // Admin branch-scoped student & master attendance reports + RBAC check
+  const adminStuAttRes = await fetch(
+    `${baseUrl}/api/admin/attendance/students?branchId=${byName['Bhimadolu'].id}&course=Music&date=2026-12-21`,
+    { headers: { Cookie: adminCookie } }
+  );
+  assert.equal(adminStuAttRes.status, 200);
+  const adminStuAttBody = await adminStuAttRes.json();
+  assert.equal(adminStuAttBody.records.length, 1);
+  assert.equal(adminStuAttBody.records[0].status, 'absent');
+
+  const adminMasterAttRes = await fetch(
+    `${baseUrl}/api/admin/attendance/masters?branchId=${byName['Bhimadolu'].id}`,
+    { headers: { Cookie: adminCookie } }
+  );
+  assert.equal(adminMasterAttRes.status, 200);
+  const adminMasterAttBody = await adminMasterAttRes.json();
+  assert.ok(adminMasterAttBody.records.length >= 1);
+
+  // Branch admin from Dwaraka Tirumala blocked (403) when querying Bhimadolu attendance
+  const dtBlockedStuAttRes = await fetch(
+    `${baseUrl}/api/admin/attendance/students?branchId=${byName['Bhimadolu'].id}`,
+    { headers: { Cookie: dtAdminCookie } }
+  );
+  assert.equal(dtBlockedStuAttRes.status, 403);
+
+  const dtBlockedMasterAttRes = await fetch(
+    `${baseUrl}/api/admin/attendance/masters?branchId=${byName['Bhimadolu'].id}`,
+    { headers: { Cookie: dtAdminCookie } }
+  );
+  assert.equal(dtBlockedMasterAttRes.status, 403);
+
+  // Student live portal attendance endpoint
+  const portalAttRes = await fetch(`${baseUrl}/api/portal/attendance`, {
+    headers: { Cookie: studentCookie },
+  });
+  assert.equal(portalAttRes.status, 200);
+  const portalAttBody = await portalAttRes.json();
+  assert.equal(portalAttBody.attendedCount, 1);
+  assert.equal(portalAttBody.totalSessions, 1);
+  assert.equal(portalAttBody.ratePct, 100);
+
+  // Student Attendance Maker ensure-default idempotency + roster sync
+  const ensureRes = await fetch(`${baseUrl}/api/master/batches/ensure-default`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', Cookie: musicMasterCookie },
+    body: JSON.stringify({}),
+  });
+  assert.equal(ensureRes.status, 200);
+  const ensureBody = await ensureRes.json();
+  assert.equal(ensureBody.batch.id, bhimMusicBatch.id);
+  assert.ok(ensureBody.roster.some((s) => s.id === reEnrollBody.user.id));
+
+  // Public student registration with specialization dropdown value records student_enrollments entry
+  const stuSpecRes = await fetch(`${baseUrl}/api/auth/register/student`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({
+      branch_id: byName['Bhimadolu'].id,
+      full_name: 'Specialization Student',
+      mobile_number: '9555544433',
+      password: 'SpecPassword@1',
+      specialization: 'Dance',
+    }),
+  });
+  assert.equal(stuSpecRes.status, 201);
+  const stuSpecBody = await stuSpecRes.json();
+  assert.equal(stuSpecBody.user.specialization, 'Dance');
+  assert.equal(stuSpecBody.user.profile.student_name, 'Specialization Student');
+  assert.equal(stuSpecBody.user.enrollments.length, 1);
+  assert.equal(stuSpecBody.user.enrollments[0].courseName, 'Dance');
 });

@@ -11,7 +11,9 @@ import { createHealthRouter, createPublicRouter } from './routes/public.js';
 import { createAuthRouter } from './routes/auth.js';
 import { createAdminRouter } from './routes/admin.js';
 import { createMasterRouter } from './routes/master.js';
+import { createPortalRouter } from './routes/portal.js';
 import { createEnquiriesRouter } from './routes/enquiries.js';
+import { createProgressCardRouter } from './routes/progressCard.js';
 
 export function createApp(options = {}) {
   const pool = options.pool || createPool();
@@ -41,9 +43,11 @@ export function createApp(options = {}) {
 
   app.use('/api', createHealthRouter(pool));
   app.use('/api', createPublicRouter(pool));
+  app.use('/api', createProgressCardRouter(pool));
   app.use('/api/auth', createAuthRouter(pool, upload, photoService));
   app.use('/api/admin', createAdminRouter(pool));
   app.use('/api/master', createMasterRouter(pool));
+  app.use('/api/portal', createPortalRouter(pool));
   app.use('/api/enquiries', createEnquiriesRouter(pool));
 
   app.use('/api/*', (_req, res) => {
