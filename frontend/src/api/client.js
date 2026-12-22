@@ -46,7 +46,11 @@ export async function apiFetch(path, options = {}) {
         : JSON.stringify(options.body),
     });
   } catch {
-    throw new Error('Could not reach the backend server. Make sure the backend API is running on port 5000.');
+    throw new Error(
+      API_BASE
+        ? 'Could not reach the backend server. Please wait 30 seconds if Render is waking up and try again.'
+        : 'Could not reach the backend server. Make sure the backend API is running on port 5000.'
+    );
   }
 
   const data = await res.json().catch(() => ({}));

@@ -21,23 +21,38 @@ export function createApp(options = {}) {
   const upload = createPhotoUpload();
 
   const app = express();
-  const allowedOrigins = String(options.corsOrigin || env.corsOrigin)
-    .split(',')
-    .map((s) => s.trim())
-    .filter(Boolean);
+  app.set('trust proxy', 1);
 
-  app.use(helmet({
-    crossOriginResourcePolicy: { policy: 'cross-origin' },
-  }));
-  app.use(cors({
+  const normalizeOrigin = (val) => String(val || '').trim().replace(/^['"]|['"]$/g, '').replace(/\/+$/, '');
+  const allowedOrigins = new Set([
+    'https://rockrajeshacademy.vercel.app',
+    'http://localhost:5173',
+    ...String(options.corsOrigin || env.corsOrigin)
+      .split(',')
+      .map(normalizeOrigin)
+      .filter(Boolean),
+  ]);
+
+  const corsOptions = {
     origin: (origin, cb) => {
-      if (!origin || allowedOrigins.includes('*') || allowedOrigins.includes(origin)) {
+      if (!origin) return cb(null, true);
+      const cleanOrigin = normalizeOrigin(origin);
+      const isVercelPreview = /^https:\/\/rockrajeshacademy(-[a-z0-9-]+)?\.vercel\.app$/i.test(cleanOrigin);
+      if (allowedOrigins.has('*') || allowedOrigins.has(cleanOrigin) || isVercelPreview) {
         return cb(null, true);
       }
       return cb(new Error('Origin not allowed by CORS'));
     },
     credentials: true,
+    methods: ['GET', 'POST', 'PUT', 'PATCH', 'DELETE', 'OPTIONS'],
+    allowedHeaders: ['Content-Type', 'Authorization'],
+  };
+
+  app.use(helmet({
+    crossOriginResourcePolicy: { policy: 'cross-origin' },
   }));
+  app.use(cors(corsOptions));
+  app.options('*', cors(corsOptions));
   app.use(cookieParser());
   app.use(express.json({ limit: '1mb' }));
 
