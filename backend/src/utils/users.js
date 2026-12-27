@@ -49,22 +49,32 @@ export async function findBranchById(clientOrPool, branchId) {
   return res.rows[0] || null;
 }
 
-export async function checkDuplicates(clientOrPool, { mobileNumber, email }) {
+export async function checkDuplicates(clientOrPool, { mobileNumber, email, excludeUserId = null }) {
   const fields = {};
   if (mobileNumber) {
-    const m = await clientOrPool.query(
-      'SELECT 1 FROM users WHERE mobile_number = $1 LIMIT 1',
-      [mobileNumber]
-    );
+    const m = excludeUserId
+      ? await clientOrPool.query(
+          'SELECT 1 FROM users WHERE mobile_number = $1 AND id <> $2 LIMIT 1',
+          [mobileNumber, excludeUserId]
+        )
+      : await clientOrPool.query(
+          'SELECT 1 FROM users WHERE mobile_number = $1 LIMIT 1',
+          [mobileNumber]
+        );
     if (m.rowCount > 0) {
       fields.mobile_number = 'This mobile number is already registered';
     }
   }
   if (email) {
-    const e = await clientOrPool.query(
-      'SELECT 1 FROM users WHERE LOWER(email) = LOWER($1) LIMIT 1',
-      [email]
-    );
+    const e = excludeUserId
+      ? await clientOrPool.query(
+          'SELECT 1 FROM users WHERE LOWER(email) = LOWER($1) AND id <> $2 LIMIT 1',
+          [email, excludeUserId]
+        )
+      : await clientOrPool.query(
+          'SELECT 1 FROM users WHERE LOWER(email) = LOWER($1) LIMIT 1',
+          [email]
+        );
     if (e.rowCount > 0) {
       fields.email = 'This email address is already registered';
     }

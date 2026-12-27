@@ -7635,12 +7635,17 @@ textarea {
   color: #334155;
 }
 
-.mst-modal-form input {
+.mst-modal-form input,
+.mst-modal-form select,
+.mst-modal-form textarea {
   border: 1px solid #cbd5e1;
   border-radius: 8px;
   padding: 9px 11px;
   font-size: 0.86rem;
   color: #0f172a;
+  background: #ffffff;
+  width: 100%;
+  box-sizing: border-box;
 }
 
 .mst-modal-actions {
@@ -9577,4 +9582,494 @@ textarea {
   .spi-footer-stats { grid-template-columns: repeat(2, 1fr); }
   .spi-footer-motto { text-align: left; }
   .spi-trophy-emblem { display: none; }
+}
+
+/* Password visibility eye toggle */
+.pw-input-wrap {
+  position: relative;
+  display: flex;
+  align-items: center;
+  width: 100%;
+}
+
+.pw-input-wrap .pw-input-field {
+  width: 100%;
+  padding-right: 42px !important;
+}
+
+.pw-eye-btn {
+  position: absolute;
+  right: 8px;
+  top: 50%;
+  transform: translateY(-50%);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 30px;
+  height: 30px;
+  padding: 0;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  color: #64748b;
+  cursor: pointer;
+}
+
+.pw-eye-btn:hover {
+  color: #1e293b;
+  background: rgba(148, 163, 184, 0.16);
+}
+
+.login-card .pw-eye-btn,
+.form .pw-eye-btn {
+  color: #cbd5e1;
+}
+
+.login-card .pw-eye-btn:hover,
+.form .pw-eye-btn:hover {
+  color: #f8e3a1;
+  background: rgba(255, 255, 255, 0.08);
+}
+
+/* Award recipient searchable picker */
+.adm-recipient-picker {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.adm-recipient-chip {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 8px 11px;
+  border-radius: 8px;
+  background: #f5f3ff;
+  border: 1px solid #c4b5fd;
+  color: #1e1035;
+  font-size: 0.84rem;
+}
+
+.adm-recipient-chip button {
+  border: 0;
+  background: transparent;
+  color: #6d28d9;
+  font-weight: 700;
+  cursor: pointer;
+  padding: 2px 6px;
+}
+
+.adm-recipient-results {
+  max-height: 190px;
+  overflow-y: auto;
+  border: 1px solid #cbd5e1;
+  border-radius: 8px;
+  background: #ffffff;
+  box-shadow: 0 10px 24px rgba(15, 23, 42, 0.12);
+}
+
+.adm-recipient-item {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 8px 11px;
+  border: 0;
+  border-bottom: 1px solid #f1f5f9;
+  background: #ffffff;
+  text-align: left;
+  cursor: pointer;
+  font-size: 0.83rem;
+  color: #0f172a;
+}
+
+.adm-recipient-item:last-child {
+  border-bottom: 0;
+}
+
+.adm-recipient-item:hover,
+.adm-recipient-item.selected {
+  background: #f8fafc;
+}
+
+.adm-recipient-item small {
+  color: #64748b;
+  font-size: 0.76rem;
+}
+
+/* Master live clock & marked time badge */
+.mst-clock-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 5px 10px;
+  border-radius: 999px;
+  background: #f8fafc;
+  border: 1px solid #cbd5e1;
+  color: #1e293b;
+  font-size: 0.78rem;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+
+.mst-marked-time {
+  display: inline-block;
+  margin-top: 3px;
+  font-size: 0.72rem;
+  color: #15803d;
+  font-weight: 600;
+}
+
+.stu-qr-img {
+  width: 112px;
+  height: 112px;
+  display: block;
+  border-radius: 6px;
+}
+
+/* =========================================================
+   COMPREHENSIVE MOBILE & TABLET COMPATIBILITY OVERRIDES
+   ========================================================= */
+html,
+body {
+  max-width: 100%;
+  overflow-x: hidden;
+}
+
+.adm-table-wrap,
+.stu-table-wrap,
+.mst-table-wrap,
+.spi-table-scroll {
+  -webkit-overflow-scrolling: touch;
+}
+
+.adm-modal-form input,
+.adm-modal-form select,
+.adm-modal-form textarea,
+.stu-pw-form input {
+  width: 100%;
+  max-width: 100%;
+  box-sizing: border-box;
+}
+
+.adm-modal-form textarea {
+  border: 1px solid #cbd5e1;
+  border-radius: 8px;
+  padding: 9px 11px;
+  font-size: 0.86rem;
+  color: #0f172a;
+  background: #ffffff;
+  font-family: inherit;
+}
+
+.adm-modal,
+.mst-modal {
+  max-height: 92dvh;
+  overflow-y: auto;
+}
+
+@media (max-width: 920px) {
+  .adm-sidebar,
+  .mst-sidebar {
+    height: 100dvh;
+    bottom: 0;
+    overflow-y: auto;
+  }
+
+  .stu-sidebar {
+    height: calc(100dvh - 56px);
+    overflow-y: auto;
+  }
+}
+
+@media (max-width: 768px) {
+  .adm-topbar,
+  .stu-topbar,
+  .mst-topbar {
+    flex-wrap: wrap;
+    padding: 10px 14px;
+    gap: 10px;
+  }
+
+  .adm-top-left {
+    flex: 1 1 260px;
+    max-width: 100%;
+  }
+
+  .adm-top-right,
+  .stu-top-right,
+  .mst-top-right {
+    flex-wrap: wrap;
+    gap: 8px;
+    margin-left: auto;
+  }
+
+  .adm-search-dropdown {
+    min-width: 0;
+    width: 100%;
+    left: 0;
+    right: 0;
+    max-height: 58dvh;
+  }
+
+  .adm-modal-form input,
+  .adm-modal-form select,
+  .adm-modal-form textarea,
+  .mst-modal-form input,
+  .mst-modal-form select,
+  .mst-modal-form textarea,
+  .stu-pw-form input,
+  .adm-search input,
+  .adm-att-filters select,
+  .adm-att-filters input[type="date"],
+  .mst-maker-controls select,
+  .mst-maker-controls input {
+    font-size: 16px;
+  }
+}
+
+@media (max-width: 680px) {
+  .stu-brand strong span {
+    display: none;
+  }
+
+  .stu-btn-gold-sm {
+    padding: 5px 10px;
+    font-size: 0.72rem;
+  }
+
+  .adm-table,
+  .mst-table {
+    min-width: 600px;
+  }
+
+  .stu-table,
+  .spi-fee-table {
+    min-width: 520px;
+  }
+
+  .adm-row-actions {
+    flex-direction: row;
+    flex-wrap: wrap;
+    min-width: 160px;
+  }
+
+  .adm-att-controls,
+  .adm-att-filters,
+  .adm-att-subtabs {
+    width: 100%;
+  }
+
+  .adm-att-subtabs {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .adm-subtab-btn {
+    padding: 7px 8px;
+    font-size: 0.74rem;
+    text-align: center;
+  }
+
+  .mst-choreo-grid,
+  .mst-choreo-grid.full {
+    grid-template-columns: 1fr;
+  }
+
+  .mst-clock-pill {
+    font-size: 0.72rem;
+    padding: 4px 8px;
+  }
+
+  .reg-role-tabs {
+    display: grid;
+    grid-template-columns: 1fr;
+    gap: 8px;
+  }
+
+  .reg-role-tabs button {
+    width: 100%;
+    text-align: center;
+    padding: 10px 12px;
+  }
+
+  .id-code-row {
+    flex-wrap: wrap;
+    justify-content: center;
+    gap: 8px;
+  }
+
+  .spi-shell {
+    padding: 12px;
+    border-radius: 12px;
+  }
+
+  .spi-topbar,
+  .spi-top-actions,
+  .spi-id-head {
+    flex-wrap: wrap;
+  }
+
+  .spi-cta-below {
+    padding: 14px;
+    flex-direction: column;
+    align-items: stretch;
+  }
+
+  .spi-generate-pc-btn {
+    width: 100%;
+    justify-content: center;
+  }
+
+  .rra-pc-backdrop {
+    padding: 8px;
+  }
+
+  .rra-pc-scroll {
+    padding: 10px;
+  }
+
+  .rra-pc-sheet {
+    padding: 0 12px 16px;
+  }
+
+  .rra-pc-header {
+    margin: 0 -12px;
+    padding: 14px 14px 12px;
+  }
+
+  .rra-pc-meta-row {
+    grid-template-columns: 1fr;
+    gap: 2px;
+  }
+
+  .rra-pc-metrics-strip {
+    grid-template-columns: 1fr;
+  }
+
+  .rra-pc-metric {
+    border-right: none;
+    border-bottom: 1px solid #dfd0ac;
+    padding-right: 0;
+    padding-bottom: 6px;
+  }
+
+  .rra-pc-metric:last-child {
+    border-bottom: none;
+    padding-bottom: 0;
+  }
+
+  .rra-pc-skill-table {
+    display: block;
+    overflow-x: auto;
+    -webkit-overflow-scrolling: touch;
+  }
+
+  .rra-pc-signoff-right {
+    flex-direction: column;
+    align-items: flex-start;
+  }
+}
+
+@media (max-width: 560px) {
+  .adm-content,
+  .mst-content,
+  .stu-main {
+    padding: 14px 12px 28px;
+  }
+
+  .adm-modal,
+  .adm-modal.wide,
+  .mst-modal,
+  .mst-modal.wide {
+    padding: 14px;
+  }
+
+  .adm-modal-backdrop,
+  .mst-modal-backdrop,
+  .stu-modal-backdrop {
+    padding: 10px;
+  }
+
+  .adm-review-body,
+  .adm-lookup-row {
+    flex-direction: column;
+    align-items: flex-start;
+  }
+
+  .adm-modal-actions,
+  .mst-modal-actions {
+    flex-wrap: wrap;
+    justify-content: stretch;
+  }
+
+  .adm-modal-actions button,
+  .mst-modal-actions button {
+    flex: 1 1 auto;
+  }
+
+  .mst-att-item {
+    flex-direction: column;
+    align-items: stretch;
+  }
+
+  .mst-att-btns {
+    width: 100%;
+  }
+
+  .mst-mark-btn {
+    flex: 1;
+    padding: 7px 8px;
+    text-align: center;
+  }
+
+  .mst-maker-submit-row .mst-btn-gold {
+    width: 100%;
+  }
+
+  .stu-id-body {
+    flex-direction: column;
+    align-items: flex-start;
+  }
+
+  .stu-id-photo {
+    margin: 0 auto;
+  }
+
+  .stu-id-fields {
+    width: 100%;
+    min-width: 0;
+  }
+
+  .stu-qr-box {
+    margin: 4px auto 0;
+  }
+
+  .login-card {
+    padding: 22px 16px;
+  }
+
+  .spi-meta-list > div {
+    grid-template-columns: 1fr;
+    gap: 1px;
+  }
+}
+
+@media (max-width: 420px) {
+  .spi-att-body,
+  .stu-attendance-body {
+    flex-direction: column;
+    align-items: flex-start;
+  }
+
+  .adm-title-row h1 {
+    font-size: 1.25rem;
+  }
+
+  .stu-brand strong {
+    font-size: 0.82rem;
+  }
 }

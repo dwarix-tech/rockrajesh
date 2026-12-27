@@ -54,6 +54,7 @@ export function createPortalRouter(pool) {
         ),
         pool.query(
           `SELECT sa.id, sa.attendance_date, sa.status, sa.notes,
+                  COALESCE(sa.marked_at, sa.created_at) AS marked_at,
                   bt.name AS batch_name, bt.course_name
            FROM student_attendance sa
            JOIN batches bt ON bt.id = sa.batch_id
@@ -184,6 +185,7 @@ export function createPortalRouter(pool) {
           recentMarks: marks.map((m) => ({
             id: m.id,
             attendanceDate: m.attendance_date,
+            markedAt: m.marked_at,
             status: m.status,
             batchName: m.batch_name,
             courseName: m.course_name,
@@ -307,6 +309,7 @@ export function createPortalRouter(pool) {
 
       const attRes = await pool.query(
         `SELECT sa.id, sa.attendance_date, sa.status, sa.notes,
+                COALESCE(sa.marked_at, sa.created_at) AS marked_at,
                 bt.name AS batch_name, bt.course_name, b.name AS branch_name,
                 mu.full_name AS marked_by_name
          FROM student_attendance sa
@@ -336,6 +339,7 @@ export function createPortalRouter(pool) {
         recentMarks: rows.map((r) => ({
           id: r.id,
           attendanceDate: r.attendance_date,
+          markedAt: r.marked_at,
           status: r.status,
           batchName: r.batch_name,
           courseName: r.course_name,

@@ -4,6 +4,7 @@ import { site } from '../data/siteData.js';
 import { apiFetch, fetchCurrentUser, getStoredUser, setStoredUser } from '../api/client.js';
 import { usePageTitle } from '../hooks.js';
 import Icon from '../components/Icon.jsx';
+import PasswordInput from '../components/PasswordInput.jsx';
 
 export default function AdminLogin() {
   usePageTitle('Admin Sign In');
@@ -86,9 +87,8 @@ export default function AdminLogin() {
 
           <div className="field">
             <label htmlFor="admin-pw">Password</label>
-            <input
+            <PasswordInput
               id="admin-pw"
-              type="password"
               value={password}
               onChange={(e) => setPassword(e.target.value)}
               placeholder="Enter password"

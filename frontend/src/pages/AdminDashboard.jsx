@@ -8,23 +8,13 @@ import {
   logoutSession,
 } from '../api/client.js';
 import { site } from '../data/siteData.js';
+import { COURSE_OPTIONS, SPECIALIZATION_GROUPS } from '../data/specializations.js';
 import { usePageTitle } from '../hooks.js';
 import Icon from '../components/Icon.jsx';
+import PasswordInput from '../components/PasswordInput.jsx';
 import ProgressCardModal from '../components/ProgressCardModal.jsx';
 import StudentProfileInspector from '../components/StudentProfileInspector.jsx';
 import { matchesAdminSearch } from '../utils/searchFilter.js';
-
-const COURSE_OPTIONS = [
-  'Bharatanatyam',
-  'Kuchipudi',
-  'Folk Dance',
-  'Western Dance',
-  'Kolahalam',
-  'Classical Vocal',
-  'Keyboard & Rhythm',
-  'Stage & Film Acting',
-  'Shotokan Karate',
-];
 
 const emptyAdminForm = {
   role: 'branch_admin',
@@ -33,6 +23,17 @@ const emptyAdminForm = {
   mobile_number: '',
   email: '',
   password: '',
+};
+
+const emptyDirectMaster = {
+  branch_id: '',
+  full_name: '',
+  mobile_number: '',
+  email: '',
+  password: '',
+  specialization: '',
+  monthly_salary: '',
+  joining_date: new Date().toISOString().slice(0, 10),
 };
 
 const emptyDirectStudent = {
@@ -110,6 +111,20 @@ export default function AdminDashboard({ initialTab = 'dashboard' }) {
   const [directErr, setDirectErr] = useState('');
   const [directBusy, setDirectBusy] = useState(false);
 
+  const [directMasterModalOpen, setDirectMasterModalOpen] = useState(false);
+  const [directMasterForm, setDirectMasterForm] = useState(emptyDirectMaster);
+  const [directMasterErr, setDirectMasterErr] = useState('');
+  const [directMasterBusy, setDirectMasterBusy] = useState(false);
+
+  // Full Student & Master Profile Edit Modals (Super Admin)
+  const [editStudentForm, setEditStudentForm] = useState(null);
+  const [editStudentErr, setEditStudentErr] = useState('');
+  const [editStudentBusy, setEditStudentBusy] = useState(false);
+
+  const [editMasterForm, setEditMasterForm] = useState(null);
+  const [editMasterErr, setEditMasterErr] = useState('');
+  const [editMasterBusy, setEditMasterBusy] = useState(false);
+
   const [reEnrollModalOpen, setReEnrollModalOpen] = useState(false);
   const [lookupQuery, setLookupQuery] = useState('');
   const [lookupResults, setLookupResults] = useState([]);
@@ -153,6 +168,7 @@ export default function AdminDashboard({ initialTab = 'dashboard' }) {
   const [salaryTarget, setSalaryTarget] = useState(null);
   const [salaryInput, setSalaryInput] = useState('');
   const [awardModalOpen, setAwardModalOpen] = useState(false);
+  const [awardRecipientSearch, setAwardRecipientSearch] = useState('');
   const [awardForm, setAwardForm] = useState({
     recipientType: 'student',
     userId: '',
@@ -160,6 +176,7 @@ export default function AdminDashboard({ initialTab = 'dashboard' }) {
     category: 'first_prize',
     eventName: '',
     awardDate: new Date().toISOString().slice(0, 10),
+    notes: '',
   });
 
   // Module 5: WhatsApp Reminders drawer
@@ -431,6 +448,170 @@ export default function AdminDashboard({ initialTab = 'dashboard' }) {
     }
   };
 
+  const handleCreateDirectMaster = async (e) => {
+    e.preventDefault();
+    setDirectMasterErr('');
+    setDirectMasterBusy(true);
+    try {
+      const res = await apiFetch('/api/admin/masters/direct', {
+        method: 'POST',
+        body: {
+          ...directMasterForm,
+          branch_id: directMasterForm.branch_id || selectedBranchId || dashboard?.branches?.[0]?.id,
+        },
+      });
+      setDirectMasterModalOpen(false);
+      setDirectMasterForm(emptyDirectMaster);
+      setToastMsg({
+        text: `Direct Master created: ${res.user?.fullName} (${res.user?.academyId}).`,
+        whatsappUrl: '',
+      });
+      await loadDashboard();
+    } catch (err) {
+      setDirectMasterErr(err.message || 'Could not create master account');
+    } finally {
+      setDirectMasterBusy(false);
+    }
+  };
+
+  const openEditStudentModal = async (rowOrInspectorData) => {
+    setEditStudentErr('');
+    const isInspectorPayload = Boolean(rowOrInspectorData?.profile);
+    const p = isInspectorPayload ? rowOrInspectorData.profile : rowOrInspectorData;
+    const enrollments = isInspectorPayload
+      ? rowOrInspectorData.enrollments || []
+      : rowOrInspectorData.enrollments || [];
+    const feePlan = isInspectorPayload ? rowOrInspectorData.fees?.plan : rowOrInspectorData.feePlan;
+
+    const toDateVal = (val) => (val ? String(val).slice(0, 10) : '');
+
+    setEditStudentForm({
+      id: p.id,
+      academyId: p.academyId,
+      branch_id: String(p.branchId || ''),
+      status: p.status || 'active',
+      full_name: p.fullName || '',
+      mobile_number: p.mobileNumber || '',
+      email: p.email || '',
+      gender: p.gender || '',
+      date_of_birth: toDateVal(p.dateOfBirth),
+      guardian_name: p.guardianName || '',
+      guardian_rel: p.guardianRel || '',
+      alt_mobile: p.altMobile || '',
+      address: p.address || '',
+      joining_date: toDateVal(p.joiningDate),
+      courses: enrollments.filter((e) => e.status !== 'dropped').map((e) => e.courseName),
+      monthly_amount: feePlan?.monthlyAmount != null ? String(feePlan.monthlyAmount) : '',
+      sibling_concession: feePlan?.siblingConcession != null ? String(feePlan.siblingConcession) : '0',
+      cycle_day: feePlan?.cycleDay != null ? String(feePlan.cycleDay) : '1',
+      concession_notes: feePlan?.concessionNotes || '',
+      password: '',
+    });
+
+    if (!isInspectorPayload && p.id) {
+      try {
+        const full = await apiFetch(`/api/admin/students/${p.id}/profile`);
+        const fp = full.profile;
+        const plan = full.fees?.plan;
+        setEditStudentForm((prev) =>
+          prev && prev.id === p.id
+            ? {
+                ...prev,
+                gender: fp.gender || '',
+                date_of_birth: toDateVal(fp.dateOfBirth),
+                guardian_name: fp.guardianName || '',
+                guardian_rel: fp.guardianRel || '',
+                alt_mobile: fp.altMobile || '',
+                address: fp.address || '',
+                joining_date: toDateVal(fp.joiningDate),
+                courses: (full.enrollments || []).filter((e) => e.status !== 'dropped').map((e) => e.courseName),
+                monthly_amount: plan?.monthlyAmount != null ? String(plan.monthlyAmount) : prev.monthly_amount,
+                sibling_concession: plan?.siblingConcession != null ? String(plan.siblingConcession) : prev.sibling_concession,
+                cycle_day: plan?.cycleDay != null ? String(plan.cycleDay) : prev.cycle_day,
+                concession_notes: plan?.concessionNotes || '',
+              }
+            : prev
+        );
+      } catch {
+        // Keep initial pre-filled values if profile fetch fails
+      }
+    }
+  };
+
+  const handleSaveStudentEdit = async (e) => {
+    e.preventDefault();
+    if (!editStudentForm) return;
+    setEditStudentErr('');
+    setEditStudentBusy(true);
+    try {
+      const payload = { ...editStudentForm };
+      if (!payload.password) delete payload.password;
+      await apiFetch(`/api/admin/students/${editStudentForm.id}`, {
+        method: 'PUT',
+        body: payload,
+      });
+      const editedId = editStudentForm.id;
+      setEditStudentForm(null);
+      setToastMsg({ text: `Updated student profile (${editStudentForm.academyId}).`, whatsappUrl: '' });
+      await loadDashboard();
+      if (selectedStudentId === editedId) {
+        await loadStudentProfile(editedId);
+      }
+    } catch (err) {
+      setEditStudentErr(err.message || 'Could not update student profile');
+    } finally {
+      setEditStudentBusy(false);
+    }
+  };
+
+  const openEditMasterModal = (row) => {
+    setEditMasterErr('');
+    setEditMasterForm({
+      id: row.id,
+      academyId: row.academyId,
+      branch_id: String(row.branchId || ''),
+      status: row.status || 'active',
+      full_name: row.fullName || '',
+      mobile_number: row.mobileNumber || '',
+      email: row.email || '',
+      specialization: row.specialization || '',
+      monthly_salary: row.monthlySalary != null ? String(row.monthlySalary) : '',
+      joining_date: row.joiningDate ? String(row.joiningDate).slice(0, 10) : '',
+      password: '',
+    });
+  };
+
+  const handleSaveMasterEdit = async (e) => {
+    e.preventDefault();
+    if (!editMasterForm) return;
+    setEditMasterErr('');
+    setEditMasterBusy(true);
+    try {
+      const payload = {
+        branchId: Number(editMasterForm.branch_id),
+        status: editMasterForm.status,
+        fullName: editMasterForm.full_name,
+        mobileNumber: editMasterForm.mobile_number,
+        email: editMasterForm.email,
+        specialization: editMasterForm.specialization,
+        monthlySalary: editMasterForm.monthly_salary,
+        joiningDate: editMasterForm.joining_date,
+      };
+      if (editMasterForm.password) payload.password = editMasterForm.password;
+      await apiFetch(`/api/admin/masters/${editMasterForm.id}`, {
+        method: 'PATCH',
+        body: payload,
+      });
+      setEditMasterForm(null);
+      setToastMsg({ text: `Updated master profile (${editMasterForm.academyId}).`, whatsappUrl: '' });
+      await loadDashboard();
+    } catch (err) {
+      setEditMasterErr(err.message || 'Could not update master profile');
+    } finally {
+      setEditMasterBusy(false);
+    }
+  };
+
   const handleLookupStudents = async (e) => {
     e.preventDefault();
     if (!lookupQuery.trim()) return;
@@ -558,6 +739,10 @@ export default function AdminDashboard({ initialTab = 'dashboard' }) {
 
   const handleCreateAward = async (e) => {
     e.preventDefault();
+    if (!awardForm.userId) {
+      setDataError('Please search and select a recipient for this award.');
+      return;
+    }
     try {
       await apiFetch('/api/admin/awards', {
         method: 'POST',
@@ -648,6 +833,28 @@ export default function AdminDashboard({ initialTab = 'dashboard' }) {
   const filteredStudents = useMemo(() => (dashboard?.students || []).filter(matchesSearch), [dashboard, matchesSearch]);
   const filteredMasters = useMemo(() => (dashboard?.masters || []).filter(matchesSearch), [dashboard, matchesSearch]);
   const filteredAdmins = useMemo(() => (dashboard?.admins || []).filter(matchesSearch), [dashboard, matchesSearch]);
+
+  const awardCandidateList = useMemo(
+    () => (awardForm.recipientType === 'master' ? dashboard?.masters || [] : dashboard?.students || []),
+    [awardForm.recipientType, dashboard]
+  );
+
+  const selectedAwardRecipient = useMemo(
+    () => awardCandidateList.find((u) => String(u.id) === String(awardForm.userId)) || null,
+    [awardCandidateList, awardForm.userId]
+  );
+
+  const filteredAwardRecipients = useMemo(() => {
+    const q = awardRecipientSearch.trim().toLowerCase();
+    const list = !q
+      ? awardCandidateList
+      : awardCandidateList.filter((u) =>
+          `${u.fullName || ''} ${u.academyId || ''} ${u.mobileNumber || ''} ${u.branchName || ''} ${u.specialization || ''}`
+            .toLowerCase()
+            .includes(q)
+        );
+    return list.slice(0, 25);
+  }, [awardCandidateList, awardRecipientSearch]);
 
   const filteredInvoices = useMemo(() => {
     const all = (feeData?.invoices || []).filter(matchesSearch);
@@ -1016,6 +1223,7 @@ export default function AdminDashboard({ initialTab = 'dashboard' }) {
                 setSelectedBranchId(branchId);
               }}
               onGenerateProgressCard={(id) => setProgressStudentId(id)}
+              onEditStudent={isSuperAdmin ? openEditStudentModal : undefined}
             />
           ) : (
             <>
@@ -1041,6 +1249,22 @@ export default function AdminDashboard({ initialTab = 'dashboard' }) {
                   >
                     + Direct Student Entry
                   </button>
+                  {isSuperAdmin && (
+                    <button
+                      type="button"
+                      className="adm-btn-gold"
+                      onClick={() => {
+                        setDirectMasterErr('');
+                        setDirectMasterForm({
+                          ...emptyDirectMaster,
+                          branch_id: selectedBranchId || String(dashboard?.branches?.[0]?.id || ''),
+                        });
+                        setDirectMasterModalOpen(true);
+                      }}
+                    >
+                      + Direct Master Entry
+                    </button>
+                  )}
                   <button type="button" className="adm-btn-light" onClick={() => loadDashboard()} disabled={loadingData}>
                     {loadingData ? 'Refreshing...' : 'Refresh'}
                   </button>
@@ -1134,6 +1358,22 @@ export default function AdminDashboard({ initialTab = 'dashboard' }) {
                             );
                           })}
                         </div>
+                      )}
+                      {activeTab === 'masters' && isSuperAdmin && (
+                        <button
+                          type="button"
+                          className="adm-btn-gold sm"
+                          onClick={() => {
+                            setDirectMasterErr('');
+                            setDirectMasterForm({
+                              ...emptyDirectMaster,
+                              branch_id: selectedBranchId || String(dashboard?.branches?.[0]?.id || ''),
+                            });
+                            setDirectMasterModalOpen(true);
+                          }}
+                        >
+                          + Direct Master Entry
+                        </button>
                       )}
                       {activeTab === 'students' && (
                         <button
@@ -1239,6 +1479,15 @@ export default function AdminDashboard({ initialTab = 'dashboard' }) {
                                       >
                                         View Profile
                                       </button>
+                                      {isSuperAdmin && (
+                                        <button
+                                          type="button"
+                                          className="adm-btn-light sm"
+                                          onClick={() => openEditStudentModal(row)}
+                                        >
+                                          Edit Profile
+                                        </button>
+                                      )}
                                       <button
                                         type="button"
                                         className="adm-btn-light sm"
@@ -1249,16 +1498,25 @@ export default function AdminDashboard({ initialTab = 'dashboard' }) {
                                     </>
                                   )}
                                   {row.role === 'master' && isSuperAdmin && (
-                                    <button
-                                      type="button"
-                                      className="adm-btn-light sm"
-                                      onClick={() => {
-                                        setSalaryTarget(row);
-                                        setSalaryInput(row.monthlySalary != null ? String(row.monthlySalary) : '25000');
-                                      }}
-                                    >
-                                      Set Salary
-                                    </button>
+                                    <>
+                                      <button
+                                        type="button"
+                                        className="adm-btn-light sm"
+                                        onClick={() => openEditMasterModal(row)}
+                                      >
+                                        Edit Profile
+                                      </button>
+                                      <button
+                                        type="button"
+                                        className="adm-btn-light sm"
+                                        onClick={() => {
+                                          setSalaryTarget(row);
+                                          setSalaryInput(row.monthlySalary != null ? String(row.monthlySalary) : '25000');
+                                        }}
+                                      >
+                                        Set Salary
+                                      </button>
+                                    </>
                                   )}
                                   {row.status === 'active' ? (
                                     <button
@@ -1568,15 +1826,16 @@ export default function AdminDashboard({ initialTab = 'dashboard' }) {
                       <div className="adm-table-wrap">
                         <table className="adm-table">
                           <thead>
-                            <tr><th>Date</th><th>Student</th><th>Branch</th><th>Course / Batch</th><th>Marked By</th><th>Status</th></tr>
+                            <tr><th>Date</th><th>Marked Time</th><th>Student</th><th>Branch</th><th>Course / Batch</th><th>Marked By</th><th>Status</th></tr>
                           </thead>
                           <tbody>
                             {(attStudentReport.records || []).length === 0 ? (
-                              <tr><td colSpan={6} style={{ textAlign: 'center', color: '#64748b' }}>No student attendance records match the current branch/course filter.</td></tr>
+                              <tr><td colSpan={7} style={{ textAlign: 'center', color: '#64748b' }}>No student attendance records match the current branch/course filter.</td></tr>
                             ) : (
                               attStudentReport.records.map((rec) => (
                                 <tr key={rec.id}>
                                   <td>{formatDate(rec.attendanceDate)}</td>
+                                  <td>{rec.markedAt ? new Date(rec.markedAt).toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit' }) : '—'}</td>
                                   <td><strong>{rec.studentName}</strong> <small>({rec.academyId})</small></td>
                                   <td>{rec.branchName || '—'}</td>
                                   <td><strong>{rec.courseName}</strong> · <small>{rec.batchName}</small></td>
@@ -1641,13 +1900,15 @@ export default function AdminDashboard({ initialTab = 'dashboard' }) {
                       type="button"
                       className="adm-btn-gold sm"
                       onClick={() => {
+                        setAwardRecipientSearch('');
                         setAwardForm({
                           recipientType: 'student',
-                          userId: String(dashboard?.students?.[0]?.id || ''),
+                          userId: '',
                           title: '',
                           category: 'first_prize',
                           eventName: '',
                           awardDate: new Date().toISOString().slice(0, 10),
+                          notes: '',
                         });
                         setAwardModalOpen(true);
                       }}
@@ -1656,6 +1917,32 @@ export default function AdminDashboard({ initialTab = 'dashboard' }) {
                     </button>
                   </div>
 
+                  <h3 style={{ fontSize: '0.94rem', margin: '0 0 10px' }}>Recorded Student &amp; Master Awards</h3>
+                  <div className="adm-table-wrap" style={{ marginBottom: 20 }}>
+                    <table className="adm-table">
+                      <thead>
+                        <tr><th>Recipient</th><th>Type</th><th>Award Title</th><th>Category</th><th>Event Name</th><th>Award Date</th></tr>
+                      </thead>
+                      <tbody>
+                        {(dashboard?.awards || []).length === 0 ? (
+                          <tr><td colSpan={6} style={{ textAlign: 'center', color: '#64748b' }}>No awards recorded yet.</td></tr>
+                        ) : (
+                          dashboard.awards.map((a) => (
+                            <tr key={a.id}>
+                              <td><strong>{a.recipientName}</strong> <small>({a.academyId})</small></td>
+                              <td>{a.recipientType === 'master' ? 'Master' : 'Student'}</td>
+                              <td><strong>{a.title}</strong></td>
+                              <td>{String(a.category || '').replace('_', ' ')}</td>
+                              <td>{a.eventName || '—'}</td>
+                              <td>{formatDate(a.awardDate)}</td>
+                            </tr>
+                          ))
+                        )}
+                      </tbody>
+                    </table>
+                  </div>
+
+                  <h3 style={{ fontSize: '0.94rem', margin: '0 0 10px' }}>Master Choreographies &amp; Routines</h3>
                   <div className="adm-table-wrap">
                     <table className="adm-table">
                       <thead>
@@ -1767,6 +2054,19 @@ export default function AdminDashboard({ initialTab = 'dashboard' }) {
                   </button>
                   {isSuperAdmin && (
                     <>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setDirectMasterErr('');
+                          setDirectMasterForm({
+                            ...emptyDirectMaster,
+                            branch_id: selectedBranchId || String(dashboard?.branches?.[0]?.id || ''),
+                          });
+                          setDirectMasterModalOpen(true);
+                        }}
+                      >
+                        <span>+</span> Direct Master Entry
+                      </button>
                       <button type="button" onClick={() => openAddAdmin('branch_admin')}><span>+</span> Add Branch Admin</button>
                       <button type="button" onClick={() => openAddAdmin('super_admin')}><span>+</span> Add Super Admin</button>
                     </>
@@ -1955,7 +2255,7 @@ export default function AdminDashboard({ initialTab = 'dashboard' }) {
 
               <div className="adm-two-col">
                 <label><span>Parent / Guardian Name</span><input value={directForm.guardian_name} onChange={(e) => setDirectForm((f) => ({ ...f, guardian_name: e.target.value }))} /></label>
-                <label><span>Initial Portal Password *</span><input type="password" value={directForm.password} onChange={(e) => setDirectForm((f) => ({ ...f, password: e.target.value }))} /></label>
+                <label><span>Initial Portal Password *</span><PasswordInput value={directForm.password} onChange={(e) => setDirectForm((f) => ({ ...f, password: e.target.value }))} /></label>
               </div>
 
               <div>
@@ -2155,6 +2455,245 @@ export default function AdminDashboard({ initialTab = 'dashboard' }) {
         </div>
       )}
 
+      {/* DIRECT MASTER ENTRY MODAL (Super Admin) */}
+      {directMasterModalOpen && isSuperAdmin && (
+        <div className="adm-modal-backdrop" onClick={() => setDirectMasterModalOpen(false)}>
+          <div className="adm-modal wide" onClick={(e) => e.stopPropagation()}>
+            <div className="adm-modal-head">
+              <h3>On-Site Direct Master Entry</h3>
+              <button type="button" onClick={() => setDirectMasterModalOpen(false)}>×</button>
+            </div>
+            <form className="adm-modal-form" onSubmit={handleCreateDirectMaster} noValidate>
+              <div className="adm-two-col">
+                <label>
+                  <span>Branch *</span>
+                  <select
+                    value={directMasterForm.branch_id}
+                    onChange={(e) => setDirectMasterForm((f) => ({ ...f, branch_id: e.target.value }))}
+                  >
+                    {(dashboard?.branches || []).map((b) => (
+                      <option key={b.id} value={b.id}>{b.name}</option>
+                    ))}
+                  </select>
+                </label>
+                <label>
+                  <span>Joining Date</span>
+                  <input type="date" value={directMasterForm.joining_date} onChange={(e) => setDirectMasterForm((f) => ({ ...f, joining_date: e.target.value }))} />
+                </label>
+              </div>
+
+              <div className="adm-two-col">
+                <label><span>Full Name *</span><input value={directMasterForm.full_name} onChange={(e) => setDirectMasterForm((f) => ({ ...f, full_name: e.target.value }))} /></label>
+                <label><span>Mobile Number *</span><input maxLength={10} value={directMasterForm.mobile_number} onChange={(e) => setDirectMasterForm((f) => ({ ...f, mobile_number: e.target.value }))} /></label>
+              </div>
+
+              <div className="adm-two-col">
+                <label><span>Email (Optional)</span><input type="email" value={directMasterForm.email} onChange={(e) => setDirectMasterForm((f) => ({ ...f, email: e.target.value }))} /></label>
+                <label><span>Initial Portal Password *</span><PasswordInput value={directMasterForm.password} onChange={(e) => setDirectMasterForm((f) => ({ ...f, password: e.target.value }))} /></label>
+              </div>
+
+              <div className="adm-two-col">
+                <label>
+                  <span>Specialization *</span>
+                  <select
+                    value={directMasterForm.specialization}
+                    onChange={(e) => setDirectMasterForm((f) => ({ ...f, specialization: e.target.value }))}
+                  >
+                    <option value="">Select specialization</option>
+                    {SPECIALIZATION_GROUPS.map((grp) => (
+                      <optgroup key={grp.group} label={grp.group}>
+                        {grp.options.map((opt) => (
+                          <option key={opt} value={opt}>{opt}</option>
+                        ))}
+                      </optgroup>
+                    ))}
+                  </select>
+                </label>
+                <label>
+                  <span>Monthly Salary (₹, Optional)</span>
+                  <input type="number" min={0} value={directMasterForm.monthly_salary} onChange={(e) => setDirectMasterForm((f) => ({ ...f, monthly_salary: e.target.value }))} placeholder="e.g. 25000" />
+                </label>
+              </div>
+
+              {directMasterErr && <div className="adm-error-banner">{directMasterErr}</div>}
+
+              <div className="adm-modal-actions">
+                <button type="button" className="adm-btn-light" onClick={() => setDirectMasterModalOpen(false)}>Cancel</button>
+                <button type="submit" className="adm-btn-gold" disabled={directMasterBusy}>{directMasterBusy ? 'Creating...' : 'Create Active Master'}</button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
+
+      {/* EDIT STUDENT PROFILE MODAL (Super Admin) */}
+      {editStudentForm && isSuperAdmin && (
+        <div className="adm-modal-backdrop" onClick={() => setEditStudentForm(null)}>
+          <div className="adm-modal wide" onClick={(e) => e.stopPropagation()}>
+            <div className="adm-modal-head">
+              <h3>Edit Student Profile · {editStudentForm.academyId}</h3>
+              <button type="button" onClick={() => setEditStudentForm(null)}>×</button>
+            </div>
+            <form className="adm-modal-form" onSubmit={handleSaveStudentEdit} noValidate>
+              <div className="adm-two-col">
+                <label>
+                  <span>Branch *</span>
+                  <select value={editStudentForm.branch_id} onChange={(e) => setEditStudentForm((f) => ({ ...f, branch_id: e.target.value }))}>
+                    {(dashboard?.branches || []).map((b) => <option key={b.id} value={b.id}>{b.name}</option>)}
+                  </select>
+                </label>
+                <label>
+                  <span>Account Status</span>
+                  <select value={editStudentForm.status} onChange={(e) => setEditStudentForm((f) => ({ ...f, status: e.target.value }))}>
+                    <option value="active">Active</option>
+                    <option value="pending_approval">Pending Approval</option>
+                    <option value="inactive">Inactive</option>
+                  </select>
+                </label>
+              </div>
+
+              <div className="adm-two-col">
+                <label><span>Full Name *</span><input value={editStudentForm.full_name} onChange={(e) => setEditStudentForm((f) => ({ ...f, full_name: e.target.value }))} /></label>
+                <label><span>Mobile Number *</span><input maxLength={10} value={editStudentForm.mobile_number} onChange={(e) => setEditStudentForm((f) => ({ ...f, mobile_number: e.target.value }))} /></label>
+              </div>
+
+              <div className="adm-two-col">
+                <label><span>Email</span><input type="email" value={editStudentForm.email} onChange={(e) => setEditStudentForm((f) => ({ ...f, email: e.target.value }))} /></label>
+                <label><span>Reset Password (Optional)</span><PasswordInput placeholder="Leave blank to keep existing" value={editStudentForm.password} onChange={(e) => setEditStudentForm((f) => ({ ...f, password: e.target.value }))} /></label>
+              </div>
+
+              <div className="adm-two-col">
+                <label>
+                  <span>Gender</span>
+                  <select value={editStudentForm.gender} onChange={(e) => setEditStudentForm((f) => ({ ...f, gender: e.target.value }))}>
+                    <option value="">Select</option>
+                    <option value="Female">Female</option>
+                    <option value="Male">Male</option>
+                    <option value="Other">Other</option>
+                  </select>
+                </label>
+                <label><span>Date of Birth</span><input type="date" value={editStudentForm.date_of_birth} onChange={(e) => setEditStudentForm((f) => ({ ...f, date_of_birth: e.target.value }))} /></label>
+              </div>
+
+              <div className="adm-two-col">
+                <label><span>Parent / Guardian Name</span><input value={editStudentForm.guardian_name} onChange={(e) => setEditStudentForm((f) => ({ ...f, guardian_name: e.target.value }))} /></label>
+                <label>
+                  <span>Relationship</span>
+                  <select value={editStudentForm.guardian_rel} onChange={(e) => setEditStudentForm((f) => ({ ...f, guardian_rel: e.target.value }))}>
+                    <option value="">Select</option>
+                    <option value="Father">Father</option>
+                    <option value="Mother">Mother</option>
+                    <option value="Guardian">Guardian</option>
+                  </select>
+                </label>
+              </div>
+
+              <div className="adm-two-col">
+                <label><span>Alternate Mobile</span><input maxLength={10} value={editStudentForm.alt_mobile} onChange={(e) => setEditStudentForm((f) => ({ ...f, alt_mobile: e.target.value }))} /></label>
+                <label><span>Joining Date</span><input type="date" value={editStudentForm.joining_date} onChange={(e) => setEditStudentForm((f) => ({ ...f, joining_date: e.target.value }))} /></label>
+              </div>
+
+              <label><span>Address</span><textarea rows={2} value={editStudentForm.address} onChange={(e) => setEditStudentForm((f) => ({ ...f, address: e.target.value }))} /></label>
+
+              <div>
+                <span style={{ fontSize: '0.8rem', fontWeight: 600, color: '#334155', display: 'block', marginBottom: 6 }}>Enrolled Courses</span>
+                <div className="adm-course-checks">
+                  {COURSE_OPTIONS.map((c) => (
+                    <label key={c} className="adm-check-pill">
+                      <input type="checkbox" checked={editStudentForm.courses.includes(c)} onChange={() => toggleCourseIn(setEditStudentForm, 'courses', c)} />
+                      <span>{c}</span>
+                    </label>
+                  ))}
+                </div>
+              </div>
+
+              <div className="adm-two-col">
+                <label><span>Monthly Fee (₹)</span><input type="number" min={0} value={editStudentForm.monthly_amount} onChange={(e) => setEditStudentForm((f) => ({ ...f, monthly_amount: e.target.value }))} /></label>
+                <label><span>Sibling Concession (₹)</span><input type="number" min={0} value={editStudentForm.sibling_concession} onChange={(e) => setEditStudentForm((f) => ({ ...f, sibling_concession: e.target.value }))} /></label>
+              </div>
+
+              <div className="adm-two-col">
+                <label><span>Billing Cycle Day (1–28)</span><input type="number" min={1} max={28} value={editStudentForm.cycle_day} onChange={(e) => setEditStudentForm((f) => ({ ...f, cycle_day: e.target.value }))} /></label>
+                <label><span>Concession Notes</span><input value={editStudentForm.concession_notes} onChange={(e) => setEditStudentForm((f) => ({ ...f, concession_notes: e.target.value }))} /></label>
+              </div>
+
+              {editStudentErr && <div className="adm-error-banner">{editStudentErr}</div>}
+
+              <div className="adm-modal-actions">
+                <button type="button" className="adm-btn-light" onClick={() => setEditStudentForm(null)}>Cancel</button>
+                <button type="submit" className="adm-btn-gold" disabled={editStudentBusy}>{editStudentBusy ? 'Saving...' : 'Save Student Changes'}</button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
+
+      {/* EDIT MASTER PROFILE MODAL (Super Admin) */}
+      {editMasterForm && isSuperAdmin && (
+        <div className="adm-modal-backdrop" onClick={() => setEditMasterForm(null)}>
+          <div className="adm-modal wide" onClick={(e) => e.stopPropagation()}>
+            <div className="adm-modal-head">
+              <h3>Edit Master Profile · {editMasterForm.academyId}</h3>
+              <button type="button" onClick={() => setEditMasterForm(null)}>×</button>
+            </div>
+            <form className="adm-modal-form" onSubmit={handleSaveMasterEdit} noValidate>
+              <div className="adm-two-col">
+                <label>
+                  <span>Branch *</span>
+                  <select value={editMasterForm.branch_id} onChange={(e) => setEditMasterForm((f) => ({ ...f, branch_id: e.target.value }))}>
+                    {(dashboard?.branches || []).map((b) => <option key={b.id} value={b.id}>{b.name}</option>)}
+                  </select>
+                </label>
+                <label>
+                  <span>Account Status</span>
+                  <select value={editMasterForm.status} onChange={(e) => setEditMasterForm((f) => ({ ...f, status: e.target.value }))}>
+                    <option value="active">Active</option>
+                    <option value="pending_approval">Pending Approval</option>
+                    <option value="inactive">Inactive</option>
+                  </select>
+                </label>
+              </div>
+
+              <div className="adm-two-col">
+                <label><span>Full Name *</span><input value={editMasterForm.full_name} onChange={(e) => setEditMasterForm((f) => ({ ...f, full_name: e.target.value }))} /></label>
+                <label><span>Mobile Number *</span><input maxLength={10} value={editMasterForm.mobile_number} onChange={(e) => setEditMasterForm((f) => ({ ...f, mobile_number: e.target.value }))} /></label>
+              </div>
+
+              <div className="adm-two-col">
+                <label><span>Email</span><input type="email" value={editMasterForm.email} onChange={(e) => setEditMasterForm((f) => ({ ...f, email: e.target.value }))} /></label>
+                <label><span>Reset Password (Optional)</span><PasswordInput placeholder="Leave blank to keep existing" value={editMasterForm.password} onChange={(e) => setEditMasterForm((f) => ({ ...f, password: e.target.value }))} /></label>
+              </div>
+
+              <div className="adm-two-col">
+                <label>
+                  <span>Specialization</span>
+                  <select value={editMasterForm.specialization} onChange={(e) => setEditMasterForm((f) => ({ ...f, specialization: e.target.value }))}>
+                    <option value="">Select specialization</option>
+                    {SPECIALIZATION_GROUPS.map((grp) => (
+                      <optgroup key={grp.group} label={grp.group}>
+                        {grp.options.map((opt) => (
+                          <option key={opt} value={opt}>{opt}</option>
+                        ))}
+                      </optgroup>
+                    ))}
+                  </select>
+                </label>
+                <label><span>Monthly Salary (₹)</span><input type="number" min={0} value={editMasterForm.monthly_salary} onChange={(e) => setEditMasterForm((f) => ({ ...f, monthly_salary: e.target.value }))} /></label>
+              </div>
+
+              <label><span>Joining Date</span><input type="date" value={editMasterForm.joining_date} onChange={(e) => setEditMasterForm((f) => ({ ...f, joining_date: e.target.value }))} /></label>
+
+              {editMasterErr && <div className="adm-error-banner">{editMasterErr}</div>}
+
+              <div className="adm-modal-actions">
+                <button type="button" className="adm-btn-light" onClick={() => setEditMasterForm(null)}>Cancel</button>
+                <button type="submit" className="adm-btn-gold" disabled={editMasterBusy}>{editMasterBusy ? 'Saving...' : 'Save Master Changes'}</button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
+
       {/* RECORD AWARD MODAL */}
       {awardModalOpen && (
         <div className="adm-modal-backdrop" onClick={() => setAwardModalOpen(false)}>
@@ -2167,22 +2706,71 @@ export default function AdminDashboard({ initialTab = 'dashboard' }) {
                   value={awardForm.recipientType}
                   onChange={(e) => {
                     const rt = e.target.value;
-                    const first = rt === 'master' ? dashboard?.masters?.[0]?.id : dashboard?.students?.[0]?.id;
-                    setAwardForm((f) => ({ ...f, recipientType: rt, userId: String(first || '') }));
+                    setAwardRecipientSearch('');
+                    setAwardForm((f) => ({ ...f, recipientType: rt, userId: '' }));
                   }}
                 >
                   <option value="student">Student</option>
                   <option value="master">Master / Instructor</option>
                 </select>
               </label>
-              <label>
-                <span>Recipient *</span>
-                <select value={awardForm.userId} onChange={(e) => setAwardForm((f) => ({ ...f, userId: e.target.value }))}>
-                  {(awardForm.recipientType === 'master' ? dashboard?.masters || [] : dashboard?.students || []).map((u) => (
-                    <option key={u.id} value={u.id}>{u.fullName} ({u.academyId})</option>
-                  ))}
-                </select>
-              </label>
+
+              <div className="adm-recipient-picker">
+                <span style={{ fontSize: '0.8rem', fontWeight: 600, color: '#334155' }}>
+                  Recipient Search * ({awardForm.recipientType === 'master' ? 'Master' : 'Student'})
+                </span>
+                {selectedAwardRecipient ? (
+                  <div className="adm-recipient-chip">
+                    <span>
+                      <strong>{selectedAwardRecipient.fullName}</strong> ({selectedAwardRecipient.academyId})
+                      {selectedAwardRecipient.branchName ? ` · ${selectedAwardRecipient.branchName}` : ''}
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setAwardForm((f) => ({ ...f, userId: '' }));
+                        setAwardRecipientSearch('');
+                      }}
+                    >
+                      Change
+                    </button>
+                  </div>
+                ) : (
+                  <>
+                    <input
+                      type="search"
+                      value={awardRecipientSearch}
+                      onChange={(e) => setAwardRecipientSearch(e.target.value)}
+                      placeholder={`Search ${awardForm.recipientType === 'master' ? 'master' : 'student'} by name, Academy ID, mobile, or branch...`}
+                    />
+                    <div className="adm-recipient-results" role="listbox" aria-label="Search recipients">
+                      {filteredAwardRecipients.length === 0 ? (
+                        <div style={{ padding: '10px 12px', fontSize: '0.82rem', color: '#64748b' }}>
+                          No matching {awardForm.recipientType === 'master' ? 'masters' : 'students'} found.
+                        </div>
+                      ) : (
+                        filteredAwardRecipients.map((u) => (
+                          <button
+                            type="button"
+                            key={u.id}
+                            className="adm-recipient-item"
+                            onClick={() => {
+                              setAwardForm((f) => ({ ...f, userId: String(u.id) }));
+                              setAwardRecipientSearch('');
+                            }}
+                          >
+                            <span>
+                              <strong>{u.fullName}</strong> <small>({u.academyId})</small>
+                            </span>
+                            <small>{u.branchName || 'Branch'} · {u.mobileNumber}</small>
+                          </button>
+                        ))
+                      )}
+                    </div>
+                  </>
+                )}
+              </div>
+
               <label><span>Award Title *</span><input required value={awardForm.title} onChange={(e) => setAwardForm((f) => ({ ...f, title: e.target.value }))} placeholder="e.g. 1st Prize State Level Kuchipudi" /></label>
               <label>
                 <span>Category</span>
@@ -2195,7 +2783,26 @@ export default function AdminDashboard({ initialTab = 'dashboard' }) {
                   <option value="certificate">Certificate</option>
                 </select>
               </label>
-              <label><span>Event / Date</span><input value={awardForm.eventName} onChange={(e) => setAwardForm((f) => ({ ...f, eventName: e.target.value }))} placeholder="Event name" /></label>
+
+              <div className="adm-two-col">
+                <label>
+                  <span>Event Name</span>
+                  <input
+                    value={awardForm.eventName}
+                    onChange={(e) => setAwardForm((f) => ({ ...f, eventName: e.target.value }))}
+                    placeholder="e.g. State Cultural Fest"
+                  />
+                </label>
+                <label>
+                  <span>Award Date</span>
+                  <input
+                    type="date"
+                    value={awardForm.awardDate}
+                    onChange={(e) => setAwardForm((f) => ({ ...f, awardDate: e.target.value }))}
+                  />
+                </label>
+              </div>
+
               <div className="adm-modal-actions">
                 <button type="button" className="adm-btn-light" onClick={() => setAwardModalOpen(false)}>Cancel</button>
                 <button type="submit" className="adm-btn-gold">Save Award</button>
@@ -2285,7 +2892,7 @@ export default function AdminDashboard({ initialTab = 'dashboard' }) {
               <label><span>Full Name *</span><input value={adminForm.full_name} onChange={(e) => setAdminForm((f) => ({ ...f, full_name: e.target.value }))} /></label>
               <label><span>Mobile Number *</span><input maxLength={10} value={adminForm.mobile_number} onChange={(e) => setAdminForm((f) => ({ ...f, mobile_number: e.target.value }))} /></label>
               <label><span>Email</span><input type="email" value={adminForm.email} onChange={(e) => setAdminForm((f) => ({ ...f, email: e.target.value }))} /></label>
-              <label><span>Password *</span><input type="password" value={adminForm.password} onChange={(e) => setAdminForm((f) => ({ ...f, password: e.target.value }))} /></label>
+              <label><span>Password *</span><PasswordInput value={adminForm.password} onChange={(e) => setAdminForm((f) => ({ ...f, password: e.target.value }))} /></label>
               {adminSubmitError && <div className="adm-error-banner">{adminSubmitError}</div>}
               <div className="adm-modal-actions">
                 <button type="button" className="adm-btn-light" onClick={() => setAdminModalRole(null)}>Cancel</button>

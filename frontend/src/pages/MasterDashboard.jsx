@@ -9,6 +9,20 @@ import {
 import { events as siteEvents, site, tickerUpdates } from '../data/siteData.js';
 import { usePageTitle } from '../hooks.js';
 import Icon from '../components/Icon.jsx';
+import PasswordInput from '../components/PasswordInput.jsx';
+
+function toLocalDateString(date = new Date()) {
+  try {
+    return new Intl.DateTimeFormat('en-CA', {
+      timeZone: 'Asia/Kolkata',
+      year: 'numeric',
+      month: '2-digit',
+      day: '2-digit',
+    }).format(date);
+  } catch {
+    return date.toISOString().slice(0, 10);
+  }
+}
 
 function formatDate(iso) {
   if (!iso) return '—';
@@ -21,17 +35,18 @@ function formatTime(iso) {
   if (!iso) return '—';
   const d = new Date(iso);
   if (Number.isNaN(d.getTime())) return '—';
-  return d.toLocaleTimeString('en-US', { hour: '2-digit', minute: '2-digit' });
+  return d.toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit', second: '2-digit' });
 }
 
 function formatDuration(startIso, endIso) {
-  if (!startIso) return '00:00 Hours';
+  if (!startIso) return '00:00:00 Hours';
   const start = new Date(startIso).getTime();
   const end = endIso ? new Date(endIso).getTime() : Date.now();
-  const mins = Math.max(0, Math.floor((end - start) / 60_000));
-  const hrs = String(Math.floor(mins / 60)).padStart(2, '0');
-  const rem = String(mins % 60).padStart(2, '0');
-  return `${hrs}:${rem} Hours`;
+  const secs = Math.max(0, Math.floor((end - start) / 1000));
+  const hrs = String(Math.floor(secs / 3600)).padStart(2, '0');
+  const mins = String(Math.floor((secs % 3600) / 60)).padStart(2, '0');
+  const remSecs = String(secs % 60).padStart(2, '0');
+  return `${hrs}:${mins}:${remSecs} Hours`;
 }
 
 export default function MasterDashboard() {
@@ -49,14 +64,14 @@ export default function MasterDashboard() {
 
   // Take Attendance Modal (Module 3)
   const [attBatch, setAttBatch] = useState(null);
-  const [attDate, setAttDate] = useState(new Date().toISOString().slice(0, 10));
+  const [attDate, setAttDate] = useState(() => toLocalDateString());
   const [attMarks, setAttMarks] = useState({});
   const [attLoading, setAttLoading] = useState(false);
   const [attBusy, setAttBusy] = useState(false);
 
   // Dedicated Student Attendance Maker Tab State
   const [makerBatchId, setMakerBatchId] = useState('');
-  const [makerDate, setMakerDate] = useState(new Date().toISOString().slice(0, 10));
+  const [makerDate, setMakerDate] = useState(() => toLocalDateString());
   const [makerSearch, setMakerSearch] = useState('');
   const [makerRoster, setMakerRoster] = useState([]);
   const [makerMarks, setMakerMarks] = useState({});
@@ -64,6 +79,7 @@ export default function MasterDashboard() {
   const [makerLoading, setMakerLoading] = useState(false);
   const [makerSaving, setMakerSaving] = useState(false);
   const [makerInitBusy, setMakerInitBusy] = useState(false);
+  const [lastMarkedAt, setLastMarkedAt] = useState('');
 
   // Add Song / Choreography Modal (Module 4)
   const [choreoModalOpen, setChoreoModalOpen] = useState(false);
@@ -135,10 +151,9 @@ export default function MasterDashboard() {
   }, [navigate, loadMasterData]);
 
   useEffect(() => {
-    if (!data?.openPunch) return undefined;
-    const t = setInterval(() => setTickNow(Date.now()), 30_000);
+    const t = setInterval(() => setTickNow(Date.now()), 1000);
     return () => clearInterval(t);
-  }, [data?.openPunch]);
+  }, []);
 
   const handleLogout = async () => {
     await logoutSession();
@@ -249,9 +264,21 @@ export default function MasterDashboard() {
         method: 'POST',
         body: { attendanceDate: makerDate, entries },
       });
-      setOkMsg(`Saved attendance for ${res.savedCount} student(s) on ${makerDate}.`);
-      await loadMasterData();
-      await loadMakerRoster(makerBatchId, makerDate);
+      const savedStamp = res.markedAt || new Date().toISOString();
+      const recMap = new Map((res.records || []).map((r) => [r.student_user_id, r]));
+      setMakerRoster((prev) =>
+        prev.map((s) => {
+          const rec = recMap.get(s.id);
+          return {
+            ...s,
+            status: makerMarks[s.id] || 'present',
+            markedAt: rec?.marked_at || savedStamp,
+          };
+        })
+      );
+      setLastMarkedAt(savedStamp);
+      setOkMsg(`Saved attendance for ${res.savedCount} student(s) on ${makerDate} at ${formatTime(savedStamp)}.`);
+      loadMasterData();
     } catch (err) {
       setError(err.message || 'Could not save student attendance');
     } finally {
@@ -284,7 +311,7 @@ export default function MasterDashboard() {
   }, []);
 
   const openBatchAttendance = (batch) => {
-    const today = new Date().toISOString().slice(0, 10);
+    const today = toLocalDateString();
     const initial = {};
     for (const s of batch.students || []) {
       initial[s.id] = s.todayStatus || 'present';
@@ -319,9 +346,11 @@ export default function MasterDashboard() {
         method: 'POST',
         body: { attendanceDate: attDate, entries },
       });
+      const savedStamp = res.markedAt || new Date().toISOString();
+      setLastMarkedAt(savedStamp);
       setAttBatch(null);
-      setOkMsg(`Saved attendance for ${res.savedCount} student(s) in ${attBatch.name}.`);
-      await loadMasterData();
+      setOkMsg(`Saved attendance for ${res.savedCount} student(s) in ${attBatch.name} at ${formatTime(savedStamp)}.`);
+      loadMasterData();
     } catch (err) {
       setError(err.message || 'Could not save batch attendance');
     } finally {
@@ -516,6 +545,10 @@ export default function MasterDashboard() {
           </div>
 
           <div className="mst-top-right">
+            <div className="mst-clock-pill" title="Current Academy Time">
+              <Icon name="clock" size={14} />
+              <span>{formatDate(tickNow)} · {formatTime(tickNow)}</span>
+            </div>
             <div className="mst-meta-group">
               <div className="mst-meta-cell"><span>Master ID:</span><strong>{master.academyId}</strong></div>
               <div className="mst-meta-cell"><span>Branch:</span><strong>{master.branchName || 'Central'}</strong></div>
@@ -883,6 +916,8 @@ export default function MasterDashboard() {
                       <span className="p">Present: <strong>{makerRoster.filter((s) => (makerMarks[s.id] || 'present') === 'present').length}</strong></span>
                       <span className="a">Absent: <strong>{makerRoster.filter((s) => makerMarks[s.id] === 'absent').length}</strong></span>
                       <span className="e">Excused: <strong>{makerRoster.filter((s) => makerMarks[s.id] === 'excused').length}</strong></span>
+                      <span>Time: <strong>{formatTime(tickNow)}</strong></span>
+                      {lastMarkedAt && <span>Last Saved: <strong>{formatTime(lastMarkedAt)}</strong></span>}
                     </div>
                     <div className="mst-maker-bulk">
                       <button type="button" className="mst-btn-light sm" onClick={() => handleBulkMakerStatus('present')}>Mark All Present</button>
@@ -907,6 +942,7 @@ export default function MasterDashboard() {
                               <th>Academy ID</th>
                               <th>Course</th>
                               <th>Attendance Mark</th>
+                              <th>Marked Time</th>
                               <th>Remarks / Notes</th>
                             </tr>
                           </thead>
@@ -947,6 +983,13 @@ export default function MasterDashboard() {
                                         </button>
                                       ))}
                                     </div>
+                                  </td>
+                                  <td>
+                                    {s.markedAt ? (
+                                      <span className="mst-marked-time">{formatTime(s.markedAt)}</span>
+                                    ) : (
+                                      <small className="mst-muted">Not marked</small>
+                                    )}
                                   </td>
                                   <td>
                                     <input
@@ -1141,9 +1184,9 @@ export default function MasterDashboard() {
               <div className="mst-card">
                 <h2 className="mst-right-h">Reset Password</h2>
                 <form className="mst-modal-form" onSubmit={handlePasswordSubmit} noValidate>
-                  <label><span>Current Password</span><input type="password" value={pwForm.currentPassword} onChange={(e) => setPwForm((f) => ({ ...f, currentPassword: e.target.value }))} /></label>
-                  <label><span>New Password</span><input type="password" value={pwForm.newPassword} onChange={(e) => setPwForm((f) => ({ ...f, newPassword: e.target.value }))} /></label>
-                  <label><span>Confirm New Password</span><input type="password" value={pwForm.confirmPassword} onChange={(e) => setPwForm((f) => ({ ...f, confirmPassword: e.target.value }))} /></label>
+                  <label><span>Current Password</span><PasswordInput value={pwForm.currentPassword} onChange={(e) => setPwForm((f) => ({ ...f, currentPassword: e.target.value }))} /></label>
+                  <label><span>New Password</span><PasswordInput value={pwForm.newPassword} onChange={(e) => setPwForm((f) => ({ ...f, newPassword: e.target.value }))} /></label>
+                  <label><span>Confirm New Password</span><PasswordInput value={pwForm.confirmPassword} onChange={(e) => setPwForm((f) => ({ ...f, confirmPassword: e.target.value }))} /></label>
                   {pwState.error && <div className="mst-err-banner">{pwState.error}</div>}
                   {pwState.success && <div className="mst-ok-banner">{pwState.success}</div>}
                   <button type="submit" className="mst-btn-gold" disabled={pwState.loading}>{pwState.loading ? 'Updating...' : 'Update Password'}</button>

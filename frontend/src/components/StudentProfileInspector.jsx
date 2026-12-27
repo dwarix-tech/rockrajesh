@@ -38,6 +38,7 @@ export default function StudentProfileInspector({
   onMarkReceived,
   onBranchSelect,
   onGenerateProgressCard,
+  onEditStudent,
 }) {
   const [qrUrl, setQrUrl] = useState('');
 
@@ -143,6 +144,11 @@ export default function StudentProfileInspector({
             <span>Dashboard</span> &gt; <span>Students</span> &gt; <strong>Student Profile</strong>
           </div>
           <div className="spi-top-actions">
+            {isSuperAdmin && onEditStudent && (
+              <button type="button" className="spi-btn-outline" onClick={() => onEditStudent(data)}>
+                Edit Profile
+              </button>
+            )}
             <button type="button" className="spi-btn-outline" onClick={onClear}>
               Clear Selection
             </button>

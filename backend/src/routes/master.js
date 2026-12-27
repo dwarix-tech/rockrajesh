@@ -4,6 +4,19 @@ import { requireAuth, requireRole } from '../middleware/auth.js';
 import { cleanOptionalDate, cleanOptionalText } from '../utils/users.js';
 import { getScopedBatchRoster, syncBatchWithEnrolledStudents } from '../utils/disciplines.js';
 
+function toIstDateString(date = new Date()) {
+  try {
+    return new Intl.DateTimeFormat('en-CA', {
+      timeZone: 'Asia/Kolkata',
+      year: 'numeric',
+      month: '2-digit',
+      day: '2-digit',
+    }).format(date);
+  } catch {
+    return date.toISOString().slice(0, 10);
+  }
+}
+
 export function createMasterRouter(pool) {
   const router = Router();
 
@@ -33,32 +46,63 @@ export function createMasterRouter(pool) {
 
       const branchId = master.branch_id ? Number(master.branch_id) : null;
 
-      // Branch students under supervision
-      const studentsRes = branchId
-        ? await pool.query(
-            `SELECT u.id, u.academy_id, u.full_name, u.mobile_number, u.photo_url, u.status, u.created_at,
-                    sp.guardian_name, sp.guardian_rel
-             FROM users u
-             LEFT JOIN student_profiles sp ON sp.user_id = u.id
-             WHERE u.role = 'student_parent' AND u.branch_id = $1
-             ORDER BY u.id DESC`,
-            [branchId]
-          )
-        : { rows: [] };
+      let batchSql = `SELECT bt.*, b.name AS branch_name FROM batches bt LEFT JOIN branches b ON b.id = bt.branch_id WHERE bt.is_active = TRUE`;
+      const batchParams = [];
+      if (req.user.role !== 'super_admin') {
+        batchParams.push(masterId);
+        batchSql += ` AND bt.master_user_id = $${batchParams.length}`;
+        if (branchId) {
+          batchParams.push(branchId);
+          batchSql += ` AND bt.branch_id = $${batchParams.length}`;
+        }
+      }
+      batchSql += ` ORDER BY bt.id ASC`;
 
-      // Master attendance logs from master_attendance (unique per master_user_id + work_date)
-      const logsRes = await pool.query(
-        `SELECT id, work_date, punch_in_at, punch_out_at, total_minutes, notes, created_at
-         FROM master_attendance
-         WHERE master_user_id = $1
-         ORDER BY work_date DESC, id DESC
-         LIMIT 60`,
-        [masterId]
-      );
+      const [studentsRes, logsRes, choreoRes, batchesRes, evalsRes, awardsRes] = await Promise.all([
+        branchId
+          ? pool.query(
+              `SELECT u.id, u.academy_id, u.full_name, u.mobile_number, u.photo_url, u.status, u.created_at,
+                      sp.guardian_name, sp.guardian_rel
+               FROM users u
+               LEFT JOIN student_profiles sp ON sp.user_id = u.id
+               WHERE u.role = 'student_parent' AND u.branch_id = $1
+               ORDER BY u.id DESC`,
+              [branchId]
+            )
+          : Promise.resolve({ rows: [] }),
+        pool.query(
+          `SELECT id, work_date, punch_in_at, punch_out_at, total_minutes, notes, created_at
+           FROM master_attendance
+           WHERE master_user_id = $1
+           ORDER BY work_date DESC, id DESC
+           LIMIT 60`,
+          [masterId]
+        ),
+        pool.query(
+          `SELECT id, title, category, progress_pct, students_count, created_at
+           FROM master_choreographies
+           WHERE master_id = $1
+           ORDER BY id DESC`,
+          [masterId]
+        ),
+        pool.query(batchSql, batchParams),
+        pool.query(
+          `SELECT se.*, u.academy_id, u.full_name AS student_name
+           FROM student_evaluations se
+           JOIN users u ON u.id = se.student_user_id
+           WHERE se.evaluated_by = $1
+           ORDER BY se.evaluated_at DESC
+           LIMIT 25`,
+          [masterId]
+        ),
+        pool.query(
+          `SELECT * FROM master_awards WHERE master_user_id = $1 ORDER BY award_date DESC NULLS LAST, id DESC`,
+          [masterId]
+        ),
+      ]);
 
-      const now = new Date();
-      const monthPrefix = `${now.getUTCFullYear()}-${String(now.getUTCMonth() + 1).padStart(2, '0')}`;
-      const todayIso = now.toISOString().slice(0, 10);
+      const todayIso = toIstDateString();
+      const monthPrefix = todayIso.slice(0, 7);
 
       let monthlySeconds = 0;
       const monthlyDays = new Set();
@@ -87,71 +131,39 @@ export function createMasterRouter(pool) {
         }
       }
 
-      const choreoRes = await pool.query(
-        `SELECT id, title, category, progress_pct, students_count, created_at
-         FROM master_choreographies
-         WHERE master_id = $1
-         ORDER BY id DESC`,
-        [masterId]
+      const batches = await Promise.all(
+        batchesRes.rows.map(async (bt) => {
+          const [roster, todayAttRes] = await Promise.all([
+            getScopedBatchRoster(pool, bt),
+            pool.query(
+              `SELECT student_user_id, status, COALESCE(marked_at, created_at) AS marked_at
+               FROM student_attendance
+               WHERE batch_id = $1 AND attendance_date = $2`,
+              [bt.id, todayIso]
+            ),
+          ]);
+          const todayMap = Object.fromEntries(todayAttRes.rows.map((r) => [r.student_user_id, r]));
+          return {
+            id: bt.id,
+            branchId: bt.branch_id,
+            name: bt.name,
+            courseName: bt.course_name,
+            branchName: bt.branch_name,
+            scheduleDays: bt.schedule_days,
+            startTime: bt.start_time,
+            endTime: bt.end_time,
+            students: roster.map((s) => ({
+              id: s.id,
+              academyId: s.academyId,
+              fullName: s.fullName,
+              photoUrl: s.photoUrl,
+              enrolledCourse: s.enrolledCourse,
+              todayStatus: todayMap[s.id]?.status || null,
+              todayMarkedAt: todayMap[s.id]?.marked_at || null,
+            })),
+          };
+        })
       );
-
-      let batchSql = `SELECT bt.*, b.name AS branch_name FROM batches bt LEFT JOIN branches b ON b.id = bt.branch_id WHERE bt.is_active = TRUE`;
-      const batchParams = [];
-      if (req.user.role !== 'super_admin') {
-        batchParams.push(masterId);
-        batchSql += ` AND bt.master_user_id = $${batchParams.length}`;
-        if (branchId) {
-          batchParams.push(branchId);
-          batchSql += ` AND bt.branch_id = $${batchParams.length}`;
-        }
-      }
-      batchSql += ` ORDER BY bt.id ASC`;
-      const batchesRes = await pool.query(batchSql, batchParams);
-      const batches = [];
-      for (const bt of batchesRes.rows) {
-        const roster = await getScopedBatchRoster(pool, bt);
-        const todayAttRes = await pool.query(
-          `SELECT student_user_id, status
-           FROM student_attendance
-           WHERE batch_id = $1 AND attendance_date = CURRENT_DATE`,
-          [bt.id]
-        );
-        const todayMap = Object.fromEntries(todayAttRes.rows.map((r) => [r.student_user_id, r.status]));
-        batches.push({
-          id: bt.id,
-          branchId: bt.branch_id,
-          name: bt.name,
-          courseName: bt.course_name,
-          branchName: bt.branch_name,
-          scheduleDays: bt.schedule_days,
-          startTime: bt.start_time,
-          endTime: bt.end_time,
-          students: roster.map((s) => ({
-            id: s.id,
-            academyId: s.academyId,
-            fullName: s.fullName,
-            photoUrl: s.photoUrl,
-            enrolledCourse: s.enrolledCourse,
-            todayStatus: todayMap[s.id] || null,
-          })),
-        });
-      }
-
-      const [evalsRes, awardsRes] = await Promise.all([
-        pool.query(
-          `SELECT se.*, u.academy_id, u.full_name AS student_name
-           FROM student_evaluations se
-           JOIN users u ON u.id = se.student_user_id
-           WHERE se.evaluated_by = $1
-           ORDER BY se.evaluated_at DESC
-           LIMIT 25`,
-          [masterId]
-        ),
-        pool.query(
-          `SELECT * FROM master_awards WHERE master_user_id = $1 ORDER BY award_date DESC NULLS LAST, id DESC`,
-          [masterId]
-        ),
-      ]);
 
       const choreos = choreoRes.rows;
       const completedChoreos = choreos.filter((c) => Number(c.progress_pct) >= 100).length;
@@ -243,7 +255,7 @@ export function createMasterRouter(pool) {
   router.post('/attendance/punch-in', async (req, res, next) => {
     try {
       const masterId = Number(req.user.sub);
-      const workDate = cleanOptionalDate(req.body?.workDate) || new Date().toISOString().slice(0, 10);
+      const workDate = cleanOptionalDate(req.body?.workDate) || toIstDateString();
       const existing = await pool.query(
         `SELECT id, punch_in_at, punch_out_at FROM master_attendance
          WHERE master_user_id = $1 AND work_date = $2
@@ -471,7 +483,7 @@ export function createMasterRouter(pool) {
         return res.status(400).json({ error: 'Invalid batch id' });
       }
       const attendanceDate =
-        cleanOptionalDate(req.query?.date) || new Date().toISOString().slice(0, 10);
+        cleanOptionalDate(req.query?.date) || toIstDateString();
 
       const bRes = await pool.query(
         `SELECT bt.*, b.name AS branch_name
@@ -494,7 +506,7 @@ export function createMasterRouter(pool) {
       const [roster, attRes] = await Promise.all([
         getScopedBatchRoster(pool, batch),
         pool.query(
-          `SELECT student_user_id, status, notes
+          `SELECT student_user_id, status, notes, COALESCE(marked_at, created_at) AS marked_at
            FROM student_attendance
            WHERE batch_id = $1 AND attendance_date = $2`,
           [batchId, attendanceDate]
@@ -520,6 +532,7 @@ export function createMasterRouter(pool) {
             ...s,
             status: mark?.status || null,
             notes: mark?.notes || '',
+            markedAt: mark?.marked_at || null,
           };
         }),
       });
@@ -528,11 +541,11 @@ export function createMasterRouter(pool) {
     }
   });
 
-  // Bulk mark batch student attendance (present | absent | excused) with strict branch+discipline guard
+  // Bulk mark batch student attendance (present | absent | excused) with single-roundtrip upsert
   router.post('/batches/:batchId/attendance', async (req, res, next) => {
     try {
       const batchId = Number(req.params.batchId);
-      const attendanceDate = cleanOptionalDate(req.body?.attendanceDate ?? req.body?.attendance_date) || new Date().toISOString().slice(0, 10);
+      const attendanceDate = cleanOptionalDate(req.body?.attendanceDate ?? req.body?.attendance_date) || toIstDateString();
       const entries = Array.isArray(req.body?.entries) ? req.body.entries : [];
       if (!Number.isInteger(batchId) || batchId <= 0 || entries.length === 0) {
         return res.status(400).json({ error: 'Valid batch and attendance entries are required' });
@@ -549,52 +562,67 @@ export function createMasterRouter(pool) {
         }
       }
 
+      const normalizedEntries = [];
+      const seenIds = new Set();
+      for (const item of entries) {
+        const sid = Number(item.studentUserId ?? item.student_user_id);
+        if (!Number.isInteger(sid) || sid <= 0 || seenIds.has(sid)) continue;
+        seenIds.add(sid);
+        normalizedEntries.push({
+          sid,
+          status: ['present', 'absent', 'excused'].includes(item.status) ? item.status : 'present',
+          notes: cleanOptionalText(item.notes),
+        });
+      }
+      if (normalizedEntries.length === 0) {
+        return res.status(400).json({ error: 'Valid attendance entries are required' });
+      }
+
       const allowedRoster = await getScopedBatchRoster(pool, batch);
       const allowedIds = new Set(allowedRoster.map((s) => Number(s.id)));
+      const extraIds = normalizedEntries.filter((e) => !allowedIds.has(e.sid)).map((e) => e.sid);
 
-      const saved = await withTransaction(pool, async (client) => {
-        const out = [];
-        for (const item of entries) {
-          const sid = Number(item.studentUserId ?? item.student_user_id);
-          const status = ['present', 'absent', 'excused'].includes(item.status) ? item.status : 'present';
-          const notes = cleanOptionalText(item.notes);
-          if (!Number.isInteger(sid) || sid <= 0) continue;
-          if (!allowedIds.has(sid)) {
-            const stuCheck = await client.query(
-              `SELECT id, branch_id FROM users WHERE id = $1 AND role = 'student_parent' LIMIT 1`,
-              [sid]
-            );
-            if (stuCheck.rowCount === 0 || Number(stuCheck.rows[0].branch_id) !== Number(batch.branch_id)) {
-              const err = new Error('Student does not belong to this branch batch');
-              err.status = 403;
-              throw err;
-            }
-          }
-
-          const existing = await client.query(
-            `SELECT id FROM student_attendance
-             WHERE batch_id = $1 AND student_user_id = $2 AND attendance_date = $3 LIMIT 1`,
-            [batchId, sid, attendanceDate]
-          );
-          if (existing.rowCount > 0) {
-            const upd = await client.query(
-              `UPDATE student_attendance SET status = $1, marked_by = $2, notes = $3 WHERE id = $4 RETURNING *`,
-              [status, req.user.sub, notes, existing.rows[0].id]
-            );
-            out.push(upd.rows[0]);
-          } else {
-            const ins = await client.query(
-              `INSERT INTO student_attendance (batch_id, student_user_id, attendance_date, status, marked_by, notes)
-               VALUES ($1, $2, $3, $4, $5, $6) RETURNING *`,
-              [batchId, sid, attendanceDate, status, req.user.sub, notes]
-            );
-            out.push(ins.rows[0]);
-          }
+      if (extraIds.length > 0) {
+        const checkRes = await pool.query(
+          `SELECT id, branch_id FROM users WHERE id = ANY($1::int[]) AND role = 'student_parent'`,
+          [extraIds]
+        );
+        const validExtra = new Set(
+          checkRes.rows
+            .filter((r) => Number(r.branch_id) === Number(batch.branch_id))
+            .map((r) => Number(r.id))
+        );
+        if (extraIds.some((id) => !validExtra.has(id))) {
+          return res.status(403).json({ error: 'Student does not belong to this branch batch' });
         }
-        return out;
+      }
+
+      const values = [];
+      const placeholders = normalizedEntries.map((item, idx) => {
+        const base = idx * 6;
+        values.push(batchId, item.sid, attendanceDate, item.status, req.user.sub, item.notes);
+        return `($${base + 1}, $${base + 2}, $${base + 3}, $${base + 4}, $${base + 5}, $${base + 6}, NOW())`;
       });
 
-      return res.status(201).json({ savedCount: saved.length, attendanceDate, records: saved });
+      const savedRes = await pool.query(
+        `INSERT INTO student_attendance (batch_id, student_user_id, attendance_date, status, marked_by, notes, marked_at)
+         VALUES ${placeholders.join(', ')}
+         ON CONFLICT (batch_id, student_user_id, attendance_date)
+         DO UPDATE SET
+           status = EXCLUDED.status,
+           marked_by = EXCLUDED.marked_by,
+           notes = EXCLUDED.notes,
+           marked_at = NOW()
+         RETURNING *`,
+        values
+      );
+
+      return res.status(201).json({
+        savedCount: savedRes.rowCount,
+        attendanceDate,
+        markedAt: new Date().toISOString(),
+        records: savedRes.rows,
+      });
     } catch (err) {
       if (err?.status) return res.status(err.status).json({ error: err.message });
       return next(err);

@@ -38,7 +38,8 @@ export function createApp(options = {}) {
       if (!origin) return cb(null, true);
       const cleanOrigin = normalizeOrigin(origin);
       const isVercelPreview = /^https:\/\/rockrajeshacademy(-[a-z0-9-]+)?\.vercel\.app$/i.test(cleanOrigin);
-      if (allowedOrigins.has('*') || allowedOrigins.has(cleanOrigin) || isVercelPreview) {
+      const isLocalDev = !env.isProd && /^https?:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/i.test(cleanOrigin);
+      if (allowedOrigins.has('*') || allowedOrigins.has(cleanOrigin) || isVercelPreview || isLocalDev) {
         return cb(null, true);
       }
       return cb(new Error('Origin not allowed by CORS'));

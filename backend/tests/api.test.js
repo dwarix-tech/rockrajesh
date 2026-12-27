@@ -1014,4 +1014,97 @@ test('Phase 1: migrations, branches seed, concurrency-safe IDs, multi-identifier
   assert.equal(stuSpecBody.user.profile.student_name, 'Specialization Student');
   assert.equal(stuSpecBody.user.enrollments.length, 1);
   assert.equal(stuSpecBody.user.enrollments[0].courseName, 'Dance');
+
+  // Verify markedAt timestamp is returned on attendance endpoints
+  assert.ok(adminStuAttBody.records[0].markedAt);
+  assert.ok(portalAttBody.recentMarks[0].markedAt);
+
+  // Direct Master Entry (Super Admin only)
+  const branchBlockedDirectMaster = await fetch(`${baseUrl}/api/admin/masters/direct`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', Cookie: dtAdminCookie },
+    body: JSON.stringify({
+      branch_id: byName['Bhimadolu'].id,
+      full_name: 'Blocked Master',
+      mobile_number: '9444433322',
+      password: 'MasterPassword1!',
+      specialization: 'Kuchipudi',
+    }),
+  });
+  assert.equal(branchBlockedDirectMaster.status, 403);
+
+  const directMasterRes = await fetch(`${baseUrl}/api/admin/masters/direct`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', Cookie: adminCookie },
+    body: JSON.stringify({
+      branch_id: byName['Bhimadolu'].id,
+      full_name: 'Direct Master Sri',
+      mobile_number: '9444433322',
+      email: 'direct.master@rockrajesh.test',
+      password: 'MasterPassword1!',
+      specialization: 'Kuchipudi',
+      monthly_salary: 30000,
+    }),
+  });
+  assert.equal(directMasterRes.status, 201);
+  const directMasterBody = await directMasterRes.json();
+  assert.equal(directMasterBody.user.role, 'master');
+  assert.equal(directMasterBody.user.status, 'active');
+  assert.equal(directMasterBody.masterProfile.specialization, 'Kuchipudi');
+  assert.equal(Number(directMasterBody.masterProfile.monthly_salary), 30000);
+
+  // Full Master Profile Edit (Super Admin)
+  const editMasterRes = await fetch(`${baseUrl}/api/admin/masters/${directMasterBody.user.id}`, {
+    method: 'PATCH',
+    headers: { 'Content-Type': 'application/json', Cookie: adminCookie },
+    body: JSON.stringify({
+      fullName: 'Direct Master Sri Updated',
+      mobileNumber: '9444433322',
+      branchId: byName['Pulla'].id,
+      specialization: 'Bharatanatyam',
+      monthlySalary: 35000,
+      status: 'active',
+    }),
+  });
+  assert.equal(editMasterRes.status, 200);
+  const editMasterBody = await editMasterRes.json();
+  assert.equal(editMasterBody.user.fullName, 'Direct Master Sri Updated');
+  assert.equal(editMasterBody.user.branchName, 'Pulla');
+  assert.equal(editMasterBody.masterProfile.specialization, 'Bharatanatyam');
+  assert.equal(Number(editMasterBody.masterProfile.monthly_salary), 35000);
+
+  // Full Student Profile Edit (Super Admin)
+  const editStudentRes = await fetch(`${baseUrl}/api/admin/students/${stuSpecBody.user.id}`, {
+    method: 'PUT',
+    headers: { 'Content-Type': 'application/json', Cookie: adminCookie },
+    body: JSON.stringify({
+      full_name: 'Specialization Student Updated',
+      mobile_number: '9555544433',
+      branch_id: byName['Bhimadolu'].id,
+      status: 'active',
+      gender: 'Female',
+      date_of_birth: '2014-05-12',
+      guardian_name: 'Ramesh Rao',
+      guardian_rel: 'Father',
+      address: 'Main Road, Bhimadolu',
+      courses: ['Kuchipudi', 'Classical Vocal'],
+      monthly_amount: 1800,
+      sibling_concession: 200,
+      cycle_day: 5,
+    }),
+  });
+  assert.equal(editStudentRes.status, 200);
+  const editStudentBody = await editStudentRes.json();
+  assert.equal(editStudentBody.user.fullName, 'Specialization Student Updated');
+  assert.equal(editStudentBody.user.status, 'active');
+
+  const editedProfileRes = await fetch(`${baseUrl}/api/admin/students/${stuSpecBody.user.id}/profile`, {
+    headers: { Cookie: adminCookie },
+  });
+  assert.equal(editedProfileRes.status, 200);
+  const editedProfile = await editedProfileRes.json();
+  assert.equal(editedProfile.profile.guardianName, 'Ramesh Rao');
+  assert.equal(editedProfile.profile.gender, 'Female');
+  assert.equal(editedProfile.fees.plan.monthlyAmount, 1800);
+  assert.equal(editedProfile.fees.plan.cycleDay, 5);
 });

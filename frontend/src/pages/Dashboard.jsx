@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
+import QRCode from 'qrcode';
 import {
   apiFetch,
   clearSession,
@@ -9,6 +10,7 @@ import {
 import { courseCategories, events as siteEvents, site } from '../data/siteData.js';
 import { usePageTitle } from '../hooks.js';
 import Icon from '../components/Icon.jsx';
+import PasswordInput from '../components/PasswordInput.jsx';
 import ProgressCardModal from '../components/ProgressCardModal.jsx';
 
 const STATUS_LABELS = {
@@ -31,19 +33,11 @@ function formatDate(iso) {
   return d.toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' });
 }
 
-function buildQrCells(code) {
-  const str = String(code || 'RRA20261001');
-  const cells = [];
-  for (let r = 0; r < 7; r += 1) {
-    for (let c = 0; c < 7; c += 1) {
-      const isCorner = (r < 2 && c < 2) || (r < 2 && c > 4) || (r > 4 && c < 2);
-      const hash = str.charCodeAt((r * 7 + c) % str.length) + r * 3 + c * 5;
-      if (isCorner || hash % 2 === 0) {
-        cells.push({ x: c * 10 + 5, y: r * 10 + 5 });
-      }
-    }
-  }
-  return cells;
+function formatTime(iso) {
+  if (!iso) return '—';
+  const d = new Date(iso);
+  if (Number.isNaN(d.getTime())) return '—';
+  return d.toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit' });
 }
 
 export default function Dashboard() {
@@ -60,6 +54,7 @@ export default function Dashboard() {
   const [receiptModal, setReceiptModal] = useState(null);
   const [portalAttendance, setPortalAttendance] = useState(null);
   const [progressCardOpen, setProgressCardOpen] = useState(false);
+  const [qrUrl, setQrUrl] = useState('');
   const [pwForm, setPwForm] = useState({ currentPassword: '', newPassword: '', confirmPassword: '' });
   const [pwState, setPwState] = useState({ loading: false, error: '', success: '' });
 
@@ -152,7 +147,32 @@ export default function Dashboard() {
     []
   );
 
-  const qrCells = useMemo(() => buildQrCells(user?.academyId), [user?.academyId]);
+  const qrAcademyId = portalData?.student?.academyId || user?.academyId || '';
+  const qrFullName = portalData?.student?.fullName || user?.fullName || '';
+  const qrBranchName = portalData?.student?.branchName || user?.branchName || 'RRA';
+
+  useEffect(() => {
+    if (!qrAcademyId) {
+      setQrUrl('');
+      return undefined;
+    }
+    let active = true;
+    const payload = `${qrAcademyId} | ${qrFullName} | ${qrBranchName} | Rock Rajesh Academy`;
+    QRCode.toDataURL(payload, {
+      width: 140,
+      margin: 1,
+      color: { dark: '#182a54', light: '#ffffff' },
+    })
+      .then((url) => {
+        if (active) setQrUrl(url);
+      })
+      .catch(() => {
+        if (active) setQrUrl('');
+      });
+    return () => {
+      active = false;
+    };
+  }, [qrAcademyId, qrFullName, qrBranchName]);
 
   if (loading) {
     return (
@@ -471,11 +491,12 @@ export default function Dashboard() {
               ) : (
                 <div className="stu-table-wrap">
                   <table className="stu-table">
-                    <thead><tr><th>Date</th><th>Batch</th><th>Course</th><th>Marked By</th><th>Status</th></tr></thead>
+                    <thead><tr><th>Date</th><th>Marked Time</th><th>Batch</th><th>Course</th><th>Marked By</th><th>Status</th></tr></thead>
                     <tbody>
                       {attendance.recentMarks.map((m) => (
                         <tr key={m.id}>
                           <td>{formatDate(m.attendanceDate)}</td>
+                          <td>{formatTime(m.markedAt)}</td>
                           <td>{m.batchName}</td>
                           <td>{m.courseName}</td>
                           <td>{m.markedByName || 'Master'}</td>
@@ -629,12 +650,15 @@ export default function Dashboard() {
                     {guardianName && <p><strong>Guardian:</strong> {guardianName}</p>}
                     <p><strong>Status:</strong> <span className={`stu-st st-${user.status}`}>{STATUS_LABELS[user.status] || user.status}</span></p>
                   </div>
-                  <div className="stu-qr-box" aria-label={`Verification code for ${user.academyId}`}>
-                    <svg viewBox="0 0 80 80" width="96" height="96">
-                      <rect width="80" height="80" rx="6" fill="#ffffff" />
-                      {qrCells.map((c, idx) => <rect key={idx} x={c.x} y={c.y} width="8" height="8" rx="1.2" fill="#182a54" />)}
-                    </svg>
-                    <small>{user.academyId}</small>
+                  <div className="stu-qr-box" aria-label={`QR Code for ${qrAcademyId}`}>
+                    {qrUrl ? (
+                      <img src={qrUrl} alt={`QR Code ${qrAcademyId}`} className="stu-qr-img" />
+                    ) : (
+                      <div className="stu-qr-img" style={{ display: 'grid', placeItems: 'center', fontSize: '0.72rem', color: '#475569' }}>
+                        Generating QR...
+                      </div>
+                    )}
+                    <small>{qrAcademyId}</small>
                   </div>
                 </div>
               </div>
@@ -660,9 +684,9 @@ export default function Dashboard() {
               <div className="stu-card">
                 <div className="stu-card-title"><Icon name="lock" size={16} /><span>Reset Password</span></div>
                 <form className="stu-pw-form" onSubmit={handlePasswordSubmit} noValidate>
-                  <label><span>Current Password</span><input type="password" value={pwForm.currentPassword} onChange={(e) => setPwForm((f) => ({ ...f, currentPassword: e.target.value }))} /></label>
-                  <label><span>New Password</span><input type="password" value={pwForm.newPassword} onChange={(e) => setPwForm((f) => ({ ...f, newPassword: e.target.value }))} /></label>
-                  <label><span>Confirm New Password</span><input type="password" value={pwForm.confirmPassword} onChange={(e) => setPwForm((f) => ({ ...f, confirmPassword: e.target.value }))} /></label>
+                  <label><span>Current Password</span><PasswordInput value={pwForm.currentPassword} onChange={(e) => setPwForm((f) => ({ ...f, currentPassword: e.target.value }))} /></label>
+                  <label><span>New Password</span><PasswordInput value={pwForm.newPassword} onChange={(e) => setPwForm((f) => ({ ...f, newPassword: e.target.value }))} /></label>
+                  <label><span>Confirm New Password</span><PasswordInput value={pwForm.confirmPassword} onChange={(e) => setPwForm((f) => ({ ...f, confirmPassword: e.target.value }))} /></label>
                   {pwState.error && <div className="stu-alert-err">{pwState.error}</div>}
                   {pwState.success && <div className="stu-alert-ok">{pwState.success}</div>}
                   <button type="submit" className="stu-btn-navy" disabled={pwState.loading}>{pwState.loading ? 'Updating...' : 'Update Password'}</button>

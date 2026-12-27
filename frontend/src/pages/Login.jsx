@@ -4,6 +4,7 @@ import { site } from '../data/siteData.js';
 import { apiFetch, fetchCurrentUser, getStoredUser, setStoredUser } from '../api/client.js';
 import { usePageTitle } from '../hooks.js';
 import Icon from '../components/Icon.jsx';
+import PasswordInput from '../components/PasswordInput.jsx';
 
 export default function Login() {
   usePageTitle('Portal Login');
@@ -88,9 +89,8 @@ export default function Login() {
 
           <div className="field">
             <label htmlFor="pw">Password</label>
-            <input
+            <PasswordInput
               id="pw"
-              type="password"
               value={password}
               onChange={(e) => setPassword(e.target.value)}
               placeholder="••••••••"
