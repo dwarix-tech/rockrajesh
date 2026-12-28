@@ -51,7 +51,7 @@ body {
     var(--bg);
   line-height: 1.7;
   -webkit-font-smoothing: antialiased;
-  overflow-x: hidden;
+  overflow-x: clip;
 }
 
 img {
@@ -4940,7 +4940,9 @@ textarea {
   border-right: 1px solid rgba(255, 255, 255, 0.08);
   position: sticky;
   top: 0;
+  align-self: flex-start;
   height: 100vh;
+  height: 100dvh;
   overflow-y: auto;
   z-index: 50;
 }
@@ -6087,6 +6089,12 @@ textarea {
   flex-direction: column;
   justify-content: space-between;
   padding: 16px 12px;
+  position: sticky;
+  top: 56px;
+  align-self: flex-start;
+  height: calc(100vh - 56px);
+  height: calc(100dvh - 56px);
+  overflow-y: auto;
   z-index: 50;
 }
 
@@ -6820,7 +6828,9 @@ textarea {
   border-right: 1px solid rgba(255, 255, 255, 0.08);
   position: sticky;
   top: 0;
+  align-self: flex-start;
   height: 100vh;
+  height: 100dvh;
   overflow-y: auto;
   z-index: 50;
 }
@@ -9736,7 +9746,7 @@ textarea {
 html,
 body {
   max-width: 100%;
-  overflow-x: hidden;
+  overflow-x: clip;
 }
 
 .adm-table-wrap,
