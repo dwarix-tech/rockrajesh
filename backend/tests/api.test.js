@@ -1091,12 +1091,23 @@ test('Phase 1: migrations, branches seed, concurrency-safe IDs, multi-identifier
       monthly_amount: 1800,
       sibling_concession: 200,
       cycle_day: 5,
+      newAwards: [
+        {
+          title: 'State Cultural First Prize',
+          category: 'first_prize',
+          eventName: 'Andhra Natyam Utsav',
+          awardDate: '2026-12-20',
+          notes: 'Outstanding stage grace',
+        },
+      ],
     }),
   });
   assert.equal(editStudentRes.status, 200);
   const editStudentBody = await editStudentRes.json();
   assert.equal(editStudentBody.user.fullName, 'Specialization Student Updated');
   assert.equal(editStudentBody.user.status, 'active');
+  assert.equal(editStudentBody.awards.length, 1);
+  assert.equal(editStudentBody.awards[0].title, 'State Cultural First Prize');
 
   const editedProfileRes = await fetch(`${baseUrl}/api/admin/students/${stuSpecBody.user.id}/profile`, {
     headers: { Cookie: adminCookie },
@@ -1107,4 +1118,6 @@ test('Phase 1: migrations, branches seed, concurrency-safe IDs, multi-identifier
   assert.equal(editedProfile.profile.gender, 'Female');
   assert.equal(editedProfile.fees.plan.monthlyAmount, 1800);
   assert.equal(editedProfile.fees.plan.cycleDay, 5);
+  assert.equal(editedProfile.awards.length, 1);
+  assert.equal(editedProfile.awards[0].eventName, 'Andhra Natyam Utsav');
 });

@@ -732,6 +732,27 @@ export function createAdminPhase2Router(pool) {
       const hasCoursesInput = body.courses !== undefined || body.course_name !== undefined || body.courseName !== undefined;
       const courses = hasCoursesInput ? normalizeCoursesInput(body.courses, body.course_name ?? body.courseName) : null;
 
+      const ALLOWED_AWARD_CATS = new Set(['competition', 'first_prize', 'medal', 'shawl', 'memento', 'certificate']);
+      const rawAwards = Array.isArray(body.newAwards ?? body.awards) ? (body.newAwards ?? body.awards) : [];
+      const newAwards = [];
+      for (const item of rawAwards) {
+        if (!item || typeof item !== 'object') continue;
+        const title = String(item.title || '').trim();
+        const eventName = cleanOptionalText(item.eventName ?? item.event_name);
+        const notes = cleanOptionalText(item.notes);
+        if (!title && !eventName && !notes) continue;
+        if (!title) {
+          return res.status(400).json({ error: 'Award title is required for each added award' });
+        }
+        newAwards.push({
+          title,
+          category: ALLOWED_AWARD_CATS.has(item.category) ? item.category : 'certificate',
+          eventName,
+          awardDate: cleanOptionalDate(item.awardDate ?? item.award_date),
+          notes,
+        });
+      }
+
       const updated = await withTransaction(pool, async (client) => {
         const uRes = await client.query(
           `UPDATE users
@@ -833,7 +854,34 @@ export function createAdminPhase2Router(pool) {
           }
         }
 
-        return { user: serializeUser(userRow), enrollments };
+        for (const aw of newAwards) {
+          await client.query(
+            `INSERT INTO student_awards (student_user_id, title, category, event_name, award_date, notes, recorded_by)
+             VALUES ($1, $2, $3, $4, $5, $6, $7)`,
+            [studentId, aw.title, aw.category, aw.eventName, aw.awardDate, aw.notes, req.user.sub]
+          );
+        }
+
+        const awardsRes = await client.query(
+          `SELECT id, title, category, event_name, award_date, notes, created_at
+           FROM student_awards
+           WHERE student_user_id = $1
+           ORDER BY award_date DESC NULLS LAST, id DESC`,
+          [studentId]
+        );
+
+        return {
+          user: serializeUser(userRow),
+          enrollments,
+          awards: awardsRes.rows.map((a) => ({
+            id: a.id,
+            title: a.title,
+            category: a.category,
+            eventName: a.event_name,
+            awardDate: a.award_date,
+            notes: a.notes,
+          })),
+        };
       });
 
       return res.json(updated);

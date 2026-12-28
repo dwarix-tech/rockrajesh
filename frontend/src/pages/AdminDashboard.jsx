@@ -505,6 +505,8 @@ export default function AdminDashboard({ initialTab = 'dashboard' }) {
       sibling_concession: feePlan?.siblingConcession != null ? String(feePlan.siblingConcession) : '0',
       cycle_day: feePlan?.cycleDay != null ? String(feePlan.cycleDay) : '1',
       concession_notes: feePlan?.concessionNotes || '',
+      existingAwards: isInspectorPayload ? rowOrInspectorData.awards || [] : [],
+      newAwards: [],
       password: '',
     });
 
@@ -529,6 +531,7 @@ export default function AdminDashboard({ initialTab = 'dashboard' }) {
                 sibling_concession: plan?.siblingConcession != null ? String(plan.siblingConcession) : prev.sibling_concession,
                 cycle_day: plan?.cycleDay != null ? String(plan.cycleDay) : prev.cycle_day,
                 concession_notes: plan?.concessionNotes || '',
+                existingAwards: full.awards || [],
               }
             : prev
         );
@@ -538,13 +541,58 @@ export default function AdminDashboard({ initialTab = 'dashboard' }) {
     }
   };
 
+  const addEditStudentAwardRow = () => {
+    setEditStudentForm((prev) =>
+      prev
+        ? {
+            ...prev,
+            newAwards: [
+              ...(prev.newAwards || []),
+              {
+                title: '',
+                category: 'first_prize',
+                eventName: '',
+                awardDate: new Date().toISOString().slice(0, 10),
+                notes: '',
+              },
+            ],
+          }
+        : prev
+    );
+  };
+
+  const updateEditStudentAwardRow = (index, key, value) => {
+    setEditStudentForm((prev) => {
+      if (!prev) return prev;
+      const next = [...(prev.newAwards || [])];
+      next[index] = { ...next[index], [key]: value };
+      return { ...prev, newAwards: next };
+    });
+  };
+
+  const removeEditStudentAwardRow = (index) => {
+    setEditStudentForm((prev) => {
+      if (!prev) return prev;
+      return {
+        ...prev,
+        newAwards: (prev.newAwards || []).filter((_, i) => i !== index),
+      };
+    });
+  };
+
   const handleSaveStudentEdit = async (e) => {
     e.preventDefault();
     if (!editStudentForm) return;
     setEditStudentErr('');
+    const pendingAwards = editStudentForm.newAwards || [];
+    if (pendingAwards.some((a) => !String(a.title || '').trim())) {
+      setEditStudentErr('Please enter an Award Title for each added award (or remove blank rows).');
+      return;
+    }
     setEditStudentBusy(true);
     try {
-      const payload = { ...editStudentForm };
+      const payload = { ...editStudentForm, newAwards: pendingAwards };
+      delete payload.existingAwards;
       if (!payload.password) delete payload.password;
       await apiFetch(`/api/admin/students/${editStudentForm.id}`, {
         method: 'PUT',
@@ -2615,6 +2663,96 @@ export default function AdminDashboard({ initialTab = 'dashboard' }) {
               <div className="adm-two-col">
                 <label><span>Billing Cycle Day (1–28)</span><input type="number" min={1} max={28} value={editStudentForm.cycle_day} onChange={(e) => setEditStudentForm((f) => ({ ...f, cycle_day: e.target.value }))} /></label>
                 <label><span>Concession Notes</span><input value={editStudentForm.concession_notes} onChange={(e) => setEditStudentForm((f) => ({ ...f, concession_notes: e.target.value }))} /></label>
+              </div>
+
+              <div className="adm-edit-awards-box">
+                <div className="adm-edit-awards-head">
+                  <span>Awards &amp; Achievements</span>
+                  <button type="button" className="adm-btn-light sm" onClick={addEditStudentAwardRow}>
+                    + Add Award
+                  </button>
+                </div>
+
+                {(editStudentForm.existingAwards || []).length > 0 && (
+                  <ul className="adm-existing-awards">
+                    {editStudentForm.existingAwards.map((aw) => (
+                      <li key={aw.id}>
+                        <strong>{aw.title}</strong>
+                        <small>
+                          {String(aw.category || 'certificate').replace('_', ' ')}
+                          {aw.eventName ? ` · ${aw.eventName}` : ''}
+                          {aw.awardDate ? ` · ${formatDate(aw.awardDate)}` : ''}
+                        </small>
+                      </li>
+                    ))}
+                  </ul>
+                )}
+
+                {(editStudentForm.newAwards || []).length === 0 ? (
+                  <small style={{ color: '#64748b', fontSize: '0.78rem' }}>
+                    Click &ldquo;+ Add Award&rdquo; to attach a new award, medal, shawl, or certificate when saving.
+                  </small>
+                ) : (
+                  <div className="adm-new-awards-list">
+                    {editStudentForm.newAwards.map((aw, idx) => (
+                      <div key={idx} className="adm-new-award-card">
+                        <div className="adm-new-award-top">
+                          <strong>New Award #{idx + 1}</strong>
+                          <button type="button" className="adm-btn-light sm" onClick={() => removeEditStudentAwardRow(idx)}>
+                            Remove
+                          </button>
+                        </div>
+                        <div className="adm-two-col">
+                          <label>
+                            <span>Award Title *</span>
+                            <input
+                              value={aw.title}
+                              onChange={(e) => updateEditStudentAwardRow(idx, 'title', e.target.value)}
+                              placeholder="e.g. 1st Prize State Level Kuchipudi"
+                            />
+                          </label>
+                          <label>
+                            <span>Category</span>
+                            <select value={aw.category} onChange={(e) => updateEditStudentAwardRow(idx, 'category', e.target.value)}>
+                              <option value="first_prize">First Prize</option>
+                              <option value="medal">Best Performance / Medal</option>
+                              <option value="competition">Competition Participation</option>
+                              <option value="shawl">Special Honour / Shawl</option>
+                              <option value="memento">Memento / Trophy</option>
+                              <option value="certificate">Certificate</option>
+                            </select>
+                          </label>
+                        </div>
+                        <div className="adm-two-col">
+                          <label>
+                            <span>Event Name</span>
+                            <input
+                              value={aw.eventName}
+                              onChange={(e) => updateEditStudentAwardRow(idx, 'eventName', e.target.value)}
+                              placeholder="e.g. Annual Cultural Fest"
+                            />
+                          </label>
+                          <label>
+                            <span>Award Date</span>
+                            <input
+                              type="date"
+                              value={aw.awardDate}
+                              onChange={(e) => updateEditStudentAwardRow(idx, 'awardDate', e.target.value)}
+                            />
+                          </label>
+                        </div>
+                        <label>
+                          <span>Notes (Optional)</span>
+                          <input
+                            value={aw.notes}
+                            onChange={(e) => updateEditStudentAwardRow(idx, 'notes', e.target.value)}
+                            placeholder="Additional remarks..."
+                          />
+                        </label>
+                      </div>
+                    ))}
+                  </div>
+                )}
               </div>
 
               {editStudentErr && <div className="adm-error-banner">{editStudentErr}</div>}
