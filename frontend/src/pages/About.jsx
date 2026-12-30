@@ -1,5 +1,8 @@
+import { useState } from 'react';
 import { Link } from 'react-router-dom';
-import { site, whyUs, pageCovers, pageCoverPositions, aboutGroupPhoto } from '../data/siteData.js';
+import {
+  site, whyUs, pageCovers, pageCoverPositions, aboutGroupPhoto, academyRegistrationCertificate,
+} from '../data/siteData.js';
 import { usePageTitle } from '../hooks.js';
 import PageHero from '../components/PageHero.jsx';
 import Reveal from '../components/Reveal.jsx';
@@ -24,6 +27,7 @@ const journey = [
 
 export default function About() {
   usePageTitle('About Academy');
+  const [certZoom, setCertZoom] = useState(false);
   return (
     <>
       <PageHero eyebrow="About us" title="About the Academy" sub="Dance. Music. Acting. One home for performing artists." crumb="About Academy" image={pageCovers.about} pos={pageCoverPositions.about} />
@@ -57,7 +61,50 @@ export default function About() {
         </div>
       </section>
 
-      <section className="section section-alt">
+      <section className="section section-alt" id="registration">
+        <div className="container">
+          <SectionTitle
+            eyebrow="Official Recognition"
+            title="Government of Andhra Pradesh Registration"
+            sub={site.regFull}
+          />
+          <Reveal>
+            <div className="founder-cert-card card">
+              <button
+                type="button"
+                className="founder-cert-img-btn"
+                onClick={() => setCertZoom(true)}
+                aria-label="View full-size Government Registration Certificate"
+              >
+                <img
+                  src={academyRegistrationCertificate.image}
+                  alt={`${academyRegistrationCertificate.title} — Reg. No ${academyRegistrationCertificate.regNo}`}
+                  className="founder-cert-img"
+                />
+                <span className="cert-zoom-hint">Click to enlarge certificate</span>
+              </button>
+              <div className="founder-cert-info">
+                <span className="tag alt">Reg. No: {academyRegistrationCertificate.regNo}</span>
+                <h3>{academyRegistrationCertificate.title}</h3>
+                <p>
+                  Officially registered as <strong>{academyRegistrationCertificate.registeredName}</strong> under the{' '}
+                  <strong>{academyRegistrationCertificate.act}</strong>.
+                </p>
+                <div className="meta-row">
+                  <span><Icon name="shield" size={15} /> {academyRegistrationCertificate.authority}</span>
+                  <span><Icon name="check" size={15} /> Application No: {academyRegistrationCertificate.applicationNo}</span>
+                  <span><Icon name="calendar" size={15} /> Date of Registration: {academyRegistrationCertificate.issuedDate}</span>
+                </div>
+                <p className="muted" style={{ fontSize: '0.84rem', marginTop: 8 }}>
+                  <Icon name="pin" size={14} /> {academyRegistrationCertificate.address}
+                </p>
+              </div>
+            </div>
+          </Reveal>
+        </div>
+      </section>
+
+      <section className="section">
         <div className="container grid g2">
           <Reveal><div className="card pad mv-card"><span className="feat-icon"><Icon name="star" size={26} /></span><h3>Our Mission</h3><p>To provide world-class training in dance, music and acting that builds skill, character and confidence in every student.</p></div></Reveal>
           <Reveal delay={120}><div className="card pad mv-card"><span className="feat-icon"><Icon name="trophy" size={26} /></span><h3>Our Vision</h3><p>To be South India’s most trusted performing arts academy – a place where talent is nurtured from the village stage to the national stage.</p></div></Reveal>
@@ -116,6 +163,31 @@ export default function About() {
           </div>
         </div>
       </section>
+
+      {certZoom && (
+        <div
+          className="lightbox"
+          role="dialog"
+          aria-modal="true"
+          aria-label={academyRegistrationCertificate.title}
+          onClick={() => setCertZoom(false)}
+        >
+          <button type="button" className="lb-close" onClick={() => setCertZoom(false)} aria-label="Close">
+            <Icon name="close" size={26} />
+          </button>
+          <div className="lb-stage" onClick={(e) => e.stopPropagation()}>
+            <img
+              src={academyRegistrationCertificate.image}
+              alt={academyRegistrationCertificate.title}
+              className="lb-media"
+            />
+            <div className="lb-caption">
+              <strong>{academyRegistrationCertificate.title}</strong>
+              <span>Reg. No: {academyRegistrationCertificate.regNo} · {academyRegistrationCertificate.authority}</span>
+            </div>
+          </div>
+        </div>
+      )}
     </>
   );
 }

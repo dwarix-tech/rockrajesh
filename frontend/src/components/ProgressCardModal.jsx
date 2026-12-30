@@ -407,6 +407,7 @@ export default function ProgressCardModal({
                   <span />
                 </div>
 
+                <div className="rra-pc-table-wrap">
                 <table className="rra-pc-skill-table">
                   <thead>
                     <tr>
@@ -420,12 +421,12 @@ export default function ProgressCardModal({
                     {performance.skills.length > 0 ? (
                       performance.skills.map((skill, idx) => (
                         <tr key={skill.key}>
-                          <td className="rra-pc-num">{idx + 1}</td>
-                          <td>
+                          <td className="rra-pc-num" data-label="#">{idx + 1}</td>
+                          <td data-label="Skill">
                             <strong>{skill.label}</strong>
                             <small>{skill.subtitle}</small>
                           </td>
-                          <td>
+                          <td data-label="Score">
                             <div className="rra-pc-bar-row">
                               <span>{skill.score}%</span>
                               <div className="rra-pc-bar-track">
@@ -433,7 +434,7 @@ export default function ProgressCardModal({
                               </div>
                             </div>
                           </td>
-                          <td>
+                          <td data-label="Notes">
                             {idx === 0 && performance.latestEvaluation?.deductions > 0
                               ? `${scoreRemark(skill.score, performance.latestEvaluation.deductions)} (-${performance.latestEvaluation.deductions} pts)`
                               : scoreRemark(skill.score, 0)}
@@ -449,6 +450,7 @@ export default function ProgressCardModal({
                     )}
                   </tbody>
                 </table>
+                </div>
               </section>
 
               {/* Awards & Honors */}

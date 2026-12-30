@@ -4,7 +4,7 @@ import {
   site, stats, courseCategories, achievementHighlights, whyUs,
   galleryItems, events, heroSlides, heroTeacher, faculty, heroClassicalBackdrop, heroAudio, aboutSliderImages,
 } from '../data/siteData.js';
-import { usePageTitle, getEventDateParts, useSwipe } from '../hooks.js';
+import { usePageTitle, getEventDateParts } from '../hooks.js';
 import Reveal from '../components/Reveal.jsx';
 import CountUp from '../components/CountUp.jsx';
 import Icon from '../components/Icon.jsx';
@@ -45,9 +45,6 @@ export default function Home() {
   const toggleMusic = outletCtx?.toggleMusic;
 
   const [slideIdx, setSlideIdx] = useState(0);
-  const [masterIdx, setMasterIdx] = useState(0);
-  const [masterAnim, setMasterAnim] = useState(true);
-  const [masterPaused, setMasterPaused] = useState(false);
   const [settled, setSettled] = useState(() =>
     typeof window !== 'undefined' && window.matchMedia?.('(prefers-reduced-motion: reduce)').matches
   );
@@ -71,42 +68,14 @@ export default function Home() {
   }, [slideIdx, settled]);
 
   const mastersList = faculty.filter((f) => !f.founder);
-  const masterTrack = mastersList.length > 3 ? [...mastersList, ...mastersList.slice(0, 3)] : mastersList;
-
-  useEffect(() => {
-    if (!settled || masterPaused || mastersList.length <= 3) return undefined;
-    if (typeof window !== 'undefined' && window.matchMedia?.('(prefers-reduced-motion: reduce)').matches) {
-      return undefined;
-    }
-    const timer = setInterval(() => {
-      setMasterAnim(true);
-      setMasterIdx((prev) => (prev >= mastersList.length ? 1 : prev + 1));
-    }, 3000);
-    return () => clearInterval(timer);
-  }, [settled, masterPaused, mastersList.length]);
-
-  const stepMasters = (delta) => {
-    if (mastersList.length <= 3) return;
-    setMasterAnim(true);
-    if (delta > 0) {
-      setMasterIdx((prev) => (prev >= mastersList.length ? 1 : prev + 1));
-    } else {
-      setMasterIdx((prev) => (prev <= 0 ? mastersList.length - 1 : prev - 1));
-    }
-  };
-  const mastersSwipe = useSwipe(() => stepMasters(1), () => stepMasters(-1));
 
   const skipIntro = () => {
     setSlideIdx(heroSlides.length - 1);
-    setMasterAnim(false);
-    setMasterIdx(0);
     setSettled(true);
   };
 
   const replayIntro = () => {
     setSlideIdx(0);
-    setMasterAnim(false);
-    setMasterIdx(0);
     setSettled(false);
   };
 
@@ -288,86 +257,22 @@ export default function Home() {
           </div>
 
           <div className={`hero-right ${settled ? 'visible' : ''}`} aria-hidden={!settled}>
-            <div className="hero-right-stack">
-              {/* FOUNDER SPOTLIGHT CARD */}
-              <div className="hero-founder-spotlight">
-                <div
-                  className="hero-spotlight-backdrop"
-                  style={{ backgroundImage: `url(${heroClassicalBackdrop})` }}
-                  aria-hidden="true"
+            <div className="hero-teacher-frame">
+              <div className="hero-teacher-glow" aria-hidden="true" />
+              <div className="hero-teacher-stage">
+                <img
+                  src={heroTeacher.src}
+                  alt={heroTeacher.alt}
+                  className="hero-teacher-img on"
+                  loading="eager"
+                  style={{ objectPosition: heroTeacher.pos || 'center top' }}
                 />
-                <div className="hero-spotlight-body">
-                  <div className="hero-spotlight-copy">
-                    <span className="hero-spotlight-pill">{heroTeacher.role}</span>
-                    <h2 className="hero-spotlight-name">{heroTeacher.name}</h2>
-                    <p className="hero-spotlight-sub">
-                      {heroTeacher.award} · Visionary Founder
-                    </p>
-                  </div>
-
-                  <div className="hero-spotlight-portrait">
-                    <img
-                      src={heroTeacher.src}
-                      alt={heroTeacher.alt}
-                      loading="eager"
-                      style={{ objectPosition: heroTeacher.pos || '52% 14%' }}
-                    />
-                    <div className="hero-spotlight-fade" aria-hidden="true" />
-                  </div>
-                </div>
-
-                <div className="hero-spotlight-strip">
-                  Leading 5 Branches Across Andhra Pradesh · Established 2024
+                <div className="hero-teacher-badge">
+                  <span className="teacher-role">{heroTeacher.role}</span>
+                  <strong>{heroTeacher.name}</strong>
+                  <span className="teacher-award">{heroTeacher.award}</span>
                 </div>
               </div>
-
-              {mastersList.length > 0 && (
-                <div
-                  className="hero-masters-slider"
-                  onMouseEnter={() => setMasterPaused(true)}
-                  onMouseLeave={() => setMasterPaused(false)}
-                  onTouchStart={(e) => { setMasterPaused(true); mastersSwipe.onTouchStart(e); }}
-                  onTouchEnd={(e) => { mastersSwipe.onTouchEnd(e); setMasterPaused(false); }}
-                  aria-roledescription="carousel"
-                  aria-label="Academy Masters and Leadership"
-                >
-                  <div className="hero-masters-viewport">
-                    <div
-                      className={`hero-masters-track ${masterAnim ? '' : 'no-anim'}`}
-                      style={{ transform: `translate3d(-${masterIdx * (100 / 3)}%, 0, 0)` }}
-                      onTransitionEnd={() => {
-                        if (masterIdx >= mastersList.length) {
-                          setMasterAnim(false);
-                          setMasterIdx(0);
-                        }
-                      }}
-                    >
-                      {masterTrack.map((m, idx) => (
-                        <div className="hero-master-slot" key={`${m.name}-${idx}`}>
-                          <Link
-                            to="/faculty"
-                            className={`hero-master-tile ${idx === masterIdx ? 'lead' : ''}`}
-                          >
-                            <div className="hero-master-photo">
-                              <img
-                                src={m.image}
-                                alt={m.name}
-                                loading="lazy"
-                                style={{ objectPosition: m.pos || 'center 12%' }}
-                              />
-                              <div className="hero-master-photo-fade" aria-hidden="true" />
-                            </div>
-                            <div className="hero-master-info">
-                              <strong>{m.name}</strong>
-                              <span>{m.role}</span>
-                            </div>
-                          </Link>
-                        </div>
-                      ))}
-                    </div>
-                  </div>
-                </div>
-              )}
             </div>
           </div>
         </div>
@@ -386,6 +291,41 @@ export default function Home() {
           ))}
         </div>
       </section>
+
+      {/* ADVISORS, LEADERSHIP & EXPERT MASTERS */}
+      {mastersList.length > 0 && (
+        <section className="section mentors-showcase" id="leadership">
+          <div className="container mentors-container">
+            <SectionTitle
+              eyebrow="OUR LEADERSHIP & MENTORS"
+              title="Advisors, Leadership & Expert Masters"
+              sub="Meet the visionaries, executive leaders, and expert masters guiding performers across all five branches."
+            />
+            <div className="mentors-grid">
+              {mastersList.map((m, idx) => (
+                <Reveal delay={idx * 70} key={m.name} className="mentor-reveal">
+                  <Link to="/faculty" className="mentor-card">
+                    <div className="mentor-card-photo">
+                      <img
+                        src={m.image}
+                        alt={m.name}
+                        loading="lazy"
+                        style={{ objectPosition: m.pos || 'center top' }}
+                      />
+                      <div className="mentor-card-fade" aria-hidden="true" />
+                      {m.field && <span className="mentor-field-pill">{m.field}</span>}
+                    </div>
+                    <div className="mentor-card-body">
+                      <h3>{m.name}</h3>
+                      <p className="mentor-role">{m.role}</p>
+                    </div>
+                  </Link>
+                </Reveal>
+              ))}
+            </div>
+          </div>
+        </section>
+      )}
 
       {/* DISCIPLINES */}
       <section className="section">

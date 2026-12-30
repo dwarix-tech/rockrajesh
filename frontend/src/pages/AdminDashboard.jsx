@@ -12,6 +12,7 @@ import { usePageTitle } from '../hooks.js';
 import Icon from '../components/Icon.jsx';
 import ProgressCardModal from '../components/ProgressCardModal.jsx';
 import StudentProfileInspector from '../components/StudentProfileInspector.jsx';
+import CoursePickerGrid from '../components/CoursePickerGrid.jsx';
 import { matchesAdminSearch } from '../utils/searchFilter.js';
 
 const COURSE_OPTIONS = [
@@ -185,6 +186,25 @@ export default function AdminDashboard({ initialTab = 'dashboard' }) {
   const [studentProfileData, setStudentProfileData] = useState(null);
   const [studentProfileLoading, setStudentProfileLoading] = useState(false);
   const [studentProfileError, setStudentProfileError] = useState('');
+
+  // Edit Student Profile & Courses Modal
+  const [editStudent, setEditStudent] = useState(null);
+  const [editForm, setEditForm] = useState({
+    branch_id: '',
+    full_name: '',
+    mobile_number: '',
+    email: '',
+    gender: '',
+    date_of_birth: '',
+    guardian_name: '',
+    guardian_rel: '',
+    alt_mobile: '',
+    address: '',
+    joining_date: '',
+    courses: [],
+  });
+  const [editBusy, setEditBusy] = useState(false);
+  const [editErr, setEditErr] = useState('');
 
   const isSuperAdmin = currentUser?.role === 'super_admin';
 
@@ -369,6 +389,55 @@ export default function AdminDashboard({ initialTab = 'dashboard' }) {
       initial_advance_paid: true,
       payment_method: 'Cash',
     });
+  };
+
+  const openEditStudentModal = (studentInput) => {
+    const prof = studentInput?.profile || studentInput;
+    if (!prof?.id) return;
+    const activeEnrollments = (studentInput?.enrollments || prof.enrollments || [])
+      .filter((e) => !e.status || e.status === 'active')
+      .map((e) => e.courseName);
+    const toDateVal = (v) => (v ? String(v).slice(0, 10) : '');
+    setEditErr('');
+    setEditStudent(prof);
+    setEditForm({
+      branch_id: String(prof.branchId || ''),
+      full_name: prof.fullName || '',
+      mobile_number: prof.mobileNumber || '',
+      email: prof.email || '',
+      gender: prof.gender || '',
+      date_of_birth: toDateVal(prof.dateOfBirth),
+      guardian_name: prof.guardianName || '',
+      guardian_rel: prof.guardianRel || '',
+      alt_mobile: prof.altMobile || '',
+      address: prof.address || '',
+      joining_date: toDateVal(prof.joiningDate),
+      courses: activeEnrollments,
+    });
+  };
+
+  const handleUpdateStudentProfile = async (e) => {
+    e.preventDefault();
+    if (!editStudent) return;
+    setEditBusy(true);
+    setEditErr('');
+    try {
+      await apiFetch(`/api/admin/students/${editStudent.id}`, {
+        method: 'PATCH',
+        body: editForm,
+      });
+      const editedId = editStudent.id;
+      setEditStudent(null);
+      setToastMsg({ text: `Updated profile and courses for ${editForm.full_name}.`, whatsappUrl: '' });
+      await loadDashboard();
+      if (selectedStudentId === editedId) {
+        await loadStudentProfile(editedId);
+      }
+    } catch (err) {
+      setEditErr(err.message || 'Could not update student profile');
+    } finally {
+      setEditBusy(false);
+    }
   };
 
   const toggleCourseIn = (setter, key, course) => {
@@ -780,13 +849,18 @@ export default function AdminDashboard({ initialTab = 'dashboard' }) {
 
       {/* LEFT SIDEBAR */}
       <aside className={`adm-sidebar ${mobileNavOpen ? 'open' : ''}`} aria-label="Admin navigation">
-        <Link to="/" className="adm-brand">
-          <img src={site.logo} alt="Rock Rajesh Academy" />
-          <div>
-            <strong>ROCK RAJESH ACADEMY</strong>
-            <span>{isSuperAdmin ? 'Super Admin Portal' : 'Branch Admin Portal'}</span>
-          </div>
-        </Link>
+        <div className="adm-brand-row">
+          <Link to="/" className="adm-brand">
+            <img src={site.logo} alt="Rock Rajesh Academy" />
+            <div>
+              <strong>ROCK RAJESH ACADEMY</strong>
+              <span>{isSuperAdmin ? 'Super Admin Portal' : 'Branch Admin Portal'}</span>
+            </div>
+          </Link>
+          <button type="button" className="mob-drawer-close dark" onClick={() => setMobileNavOpen(false)} aria-label="Close admin menu">
+            <Icon name="close" size={20} />
+          </button>
+        </div>
 
         <nav className="adm-nav">
           <button type="button" className={`adm-nav-item ${activeTab === 'dashboard' ? 'active' : ''}`} onClick={() => navTo('dashboard')}>
@@ -976,6 +1050,11 @@ export default function AdminDashboard({ initialTab = 'dashboard' }) {
               <button type="button" className="adm-logout-btn" onClick={handleLogout}>Logout</button>
             </div>
           </div>
+          <div className="mob-identity-strip adm" aria-label="Admin identity summary">
+            <span className="mob-id-pill role">{isSuperAdmin ? 'Super Admin' : 'Branch Admin'}</span>
+            <span className="mob-id-pill branch">{selectedBranchObj ? selectedBranchObj.name : (currentUser?.branchName || 'All Branches')}</span>
+            <span className="mob-id-pill code">{currentUser?.academyId || 'ADMIN'}</span>
+          </div>
         </header>
 
         <main className="adm-content">
@@ -1011,6 +1090,7 @@ export default function AdminDashboard({ initialTab = 'dashboard' }) {
                 });
                 setDirectModalOpen(true);
               }}
+              onEditProfile={(inspectorData) => openEditStudentModal(inspectorData)}
               onMarkReceived={handleMarkReceived}
               onBranchSelect={(branchId) => {
                 setSelectedBranchId(branchId);
@@ -1163,7 +1243,7 @@ export default function AdminDashboard({ initialTab = 'dashboard' }) {
                     </div>
                   ) : (
                     <div className="adm-table-wrap">
-                      <table className="adm-table">
+                      <table className="adm-table rra-mob-cards">
                         <thead>
                           <tr>
                             <th>Applicant / Photo</th>
@@ -1178,7 +1258,7 @@ export default function AdminDashboard({ initialTab = 'dashboard' }) {
                         <tbody>
                           {activeTableRows.map((row) => (
                             <tr key={row.id}>
-                              <td>
+                              <td data-label="Applicant">
                                 <div className="adm-user-cell">
                                   {row.photoUrl ? (
                                     <img src={row.photoUrl} alt={row.fullName} className="adm-row-avatar" />
@@ -1191,7 +1271,7 @@ export default function AdminDashboard({ initialTab = 'dashboard' }) {
                                   </div>
                                 </div>
                               </td>
-                              <td>
+                              <td data-label="Role / Course">
                                 <div className="adm-cell-stack">
                                   <strong>{row.role === 'master' ? 'Master' : 'Student / Parent'}</strong>
                                   <small>
@@ -1205,20 +1285,20 @@ export default function AdminDashboard({ initialTab = 'dashboard' }) {
                                   </small>
                                 </div>
                               </td>
-                              <td>
+                              <td data-label="Branch">
                                 <div className="adm-cell-stack">
                                   <strong>{row.branchName || '—'}</strong>
                                   <small>{row.branchCode ? `(Code: ${row.branchCode})` : ''}</small>
                                 </div>
                               </td>
-                              <td>{formatDate(row.joiningDate || row.createdAt)}</td>
-                              <td><code className="adm-id-code">{row.academyId}</code></td>
-                              <td>
+                              <td data-label="Joined / Applied">{formatDate(row.joiningDate || row.createdAt)}</td>
+                              <td data-label="Academy ID"><code className="adm-id-code">{row.academyId}</code></td>
+                              <td data-label="Status">
                                 <span className={`adm-status st-${row.status}`}>
                                   {row.status === 'pending_approval' ? 'Pending Approval' : row.status === 'active' ? 'Active' : 'Inactive'}
                                 </span>
                               </td>
-                              <td>
+                              <td data-label="Actions" className="rra-mob-action-cell">
                                 <div className="adm-row-actions">
                                   {row.status !== 'active' && (
                                     <button
@@ -1238,6 +1318,13 @@ export default function AdminDashboard({ initialTab = 'dashboard' }) {
                                         onClick={() => loadStudentProfile(row.id)}
                                       >
                                         View Profile
+                                      </button>
+                                      <button
+                                        type="button"
+                                        className="adm-btn-light sm"
+                                        onClick={() => openEditStudentModal(row)}
+                                      >
+                                        Edit Profile
                                       </button>
                                       <button
                                         type="button"
@@ -1354,7 +1441,7 @@ export default function AdminDashboard({ initialTab = 'dashboard' }) {
                   </div>
 
                   <div className="adm-table-wrap">
-                    <table className="adm-table">
+                    <table className="adm-table rra-mob-cards">
                       <thead>
                         <tr>
                           <th>Student</th>
@@ -1371,31 +1458,31 @@ export default function AdminDashboard({ initialTab = 'dashboard' }) {
                         ) : (
                           filteredInvoices.map((inv) => (
                             <tr key={inv.id}>
-                              <td>
+                              <td data-label="Student">
                                 <div className="adm-cell-stack">
                                   <strong>{inv.fullName}</strong>
                                   <small>{inv.academyId}</small>
                                 </div>
                               </td>
-                              <td>{inv.branchName}</td>
-                              <td>
+                              <td data-label="Branch">{inv.branchName}</td>
+                              <td data-label="Cycle / Label">
                                 <div className="adm-cell-stack">
                                   <strong>{inv.periodLabel}</strong>
                                   <small>Cycle: {formatDate(inv.billingCycleDate)} · {inv.bucket}</small>
                                 </div>
                               </td>
-                              <td>
+                              <td data-label="Amount">
                                 <strong>₹{inv.amountDue.toLocaleString('en-IN')}</strong>
                                 {inv.amountPaid > 0 && inv.status !== 'paid' && inv.status !== 'advance' && (
                                   <small style={{ display: 'block', color: '#64748b' }}>Paid ₹{inv.amountPaid}</small>
                                 )}
                               </td>
-                              <td>
+                              <td data-label="Status">
                                 <span className={`adm-status fee-${inv.status}`}>
                                   {inv.status === 'advance' ? 'Blue · Advance' : inv.status === 'paid' ? 'Green · Paid' : 'Red · Pending'}
                                 </span>
                               </td>
-                              <td>
+                              <td data-label="Action" className="rra-mob-action-cell">
                                 {(inv.status === 'pending' || inv.status === 'partial') ? (
                                   <button
                                     type="button"
@@ -1566,7 +1653,7 @@ export default function AdminDashboard({ initialTab = 'dashboard' }) {
                         Student Attendance Ledger {attReportLoading ? '(Updating...)' : ''}
                       </h3>
                       <div className="adm-table-wrap">
-                        <table className="adm-table">
+                        <table className="adm-table rra-mob-cards">
                           <thead>
                             <tr><th>Date</th><th>Student</th><th>Branch</th><th>Course / Batch</th><th>Marked By</th><th>Status</th></tr>
                           </thead>
@@ -1576,12 +1663,12 @@ export default function AdminDashboard({ initialTab = 'dashboard' }) {
                             ) : (
                               attStudentReport.records.map((rec) => (
                                 <tr key={rec.id}>
-                                  <td>{formatDate(rec.attendanceDate)}</td>
-                                  <td><strong>{rec.studentName}</strong> <small>({rec.academyId})</small></td>
-                                  <td>{rec.branchName || '—'}</td>
-                                  <td><strong>{rec.courseName}</strong> · <small>{rec.batchName}</small></td>
-                                  <td>{rec.markedByName || 'Instructor'}</td>
-                                  <td><span className={`adm-status att-${rec.status}`}>{rec.status}</span></td>
+                                  <td data-label="Date">{formatDate(rec.attendanceDate)}</td>
+                                  <td data-label="Student"><strong>{rec.studentName}</strong> <small>({rec.academyId})</small></td>
+                                  <td data-label="Branch">{rec.branchName || '—'}</td>
+                                  <td data-label="Course / Batch"><strong>{rec.courseName}</strong> · <small>{rec.batchName}</small></td>
+                                  <td data-label="Marked By">{rec.markedByName || 'Instructor'}</td>
+                                  <td data-label="Status"><span className={`adm-status att-${rec.status}`}>{rec.status}</span></td>
                                 </tr>
                               ))
                             )}
@@ -1599,7 +1686,7 @@ export default function AdminDashboard({ initialTab = 'dashboard' }) {
                       </div>
 
                       <div className="adm-table-wrap" style={{ marginTop: 14 }}>
-                        <table className="adm-table">
+                        <table className="adm-table rra-mob-cards">
                           <thead>
                             <tr><th>Work Date</th><th>Master</th><th>Branch</th><th>Discipline</th><th>Punch In</th><th>Punch Out</th><th>Duration</th><th>Status</th></tr>
                           </thead>
@@ -1609,14 +1696,14 @@ export default function AdminDashboard({ initialTab = 'dashboard' }) {
                             ) : (
                               attMasterReport.records.map((rec) => (
                                 <tr key={rec.id}>
-                                  <td>{formatDate(rec.workDate)}</td>
-                                  <td><strong>{rec.masterName}</strong> <small>({rec.academyId})</small></td>
-                                  <td>{rec.branchName || '—'}</td>
-                                  <td>{rec.specialization}</td>
-                                  <td>{rec.punchInAt ? new Date(rec.punchInAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) : '—'}</td>
-                                  <td>{rec.punchOutAt ? new Date(rec.punchOutAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) : 'In Progress'}</td>
-                                  <td>{Math.floor((rec.totalMinutes || 0) / 60)}h {(rec.totalMinutes || 0) % 60}m</td>
-                                  <td>
+                                  <td data-label="Work Date">{formatDate(rec.workDate)}</td>
+                                  <td data-label="Master"><strong>{rec.masterName}</strong> <small>({rec.academyId})</small></td>
+                                  <td data-label="Branch">{rec.branchName || '—'}</td>
+                                  <td data-label="Discipline">{rec.specialization}</td>
+                                  <td data-label="Punch In">{rec.punchInAt ? new Date(rec.punchInAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) : '—'}</td>
+                                  <td data-label="Punch Out">{rec.punchOutAt ? new Date(rec.punchOutAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) : 'In Progress'}</td>
+                                  <td data-label="Duration">{Math.floor((rec.totalMinutes || 0) / 60)}h {(rec.totalMinutes || 0) % 60}m</td>
+                                  <td data-label="Status">
                                     <span className={`adm-status ${rec.status === 'active' ? 'att-present' : 'st-active'}`}>
                                       {rec.status === 'active' ? 'On Duty' : 'Completed'}
                                     </span>
@@ -1657,7 +1744,7 @@ export default function AdminDashboard({ initialTab = 'dashboard' }) {
                   </div>
 
                   <div className="adm-table-wrap">
-                    <table className="adm-table">
+                    <table className="adm-table rra-mob-cards">
                       <thead>
                         <tr><th>Routine / Song</th><th>Master</th><th>Category</th><th>Progress %</th><th>Assigned Students</th></tr>
                       </thead>
@@ -1667,11 +1754,11 @@ export default function AdminDashboard({ initialTab = 'dashboard' }) {
                         ) : (
                           dashboard.choreographies.map((c) => (
                             <tr key={c.id}>
-                              <td><strong>{c.title}</strong></td>
-                              <td>{c.masterName}</td>
-                              <td>{c.category}</td>
-                              <td>{c.progressPct}%</td>
-                              <td>{c.studentsCount}</td>
+                              <td data-label="Routine / Song"><strong>{c.title}</strong></td>
+                              <td data-label="Master">{c.masterName}</td>
+                              <td data-label="Category">{c.category}</td>
+                              <td data-label="Progress">{c.progressPct}%</td>
+                              <td data-label="Students">{c.studentsCount}</td>
                             </tr>
                           ))
                         )}
@@ -1685,34 +1772,34 @@ export default function AdminDashboard({ initialTab = 'dashboard' }) {
                 <>
                   <div className="adm-panel-head">
                     <h2>Branch Admins &amp; Super Admins</h2>
-                    <div style={{ display: 'flex', gap: 8 }}>
+                    <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
                       <button type="button" className="adm-btn-gold sm" onClick={() => openAddAdmin('branch_admin')}>+ Add Branch Admin</button>
                       <button type="button" className="adm-btn-light sm" onClick={() => openAddAdmin('super_admin')}>+ Add Super Admin</button>
                     </div>
                   </div>
                   <div className="adm-table-wrap">
-                    <table className="adm-table">
+                    <table className="adm-table rra-mob-cards">
                       <thead>
                         <tr><th>Admin Name</th><th>Role</th><th>Assigned Branch</th><th>Academy ID</th><th>Status</th><th>Last Login</th></tr>
                       </thead>
                       <tbody>
                         {filteredAdmins.map((u) => (
                           <tr key={u.id}>
-                            <td>
+                            <td data-label="Admin">
                               <div className="adm-cell-stack">
                                 <strong>{u.fullName}</strong>
                                 <small>{u.email || u.mobileNumber}</small>
                               </div>
                             </td>
-                            <td>
+                            <td data-label="Role">
                               <span className={`adm-status ${u.role === 'super_admin' ? 'st-super' : 'st-active'}`}>
                                 {u.role === 'super_admin' ? 'Super Admin' : 'Branch Admin'}
                               </span>
                             </td>
-                            <td>{u.branchName || 'All Branches'}</td>
-                            <td><code className="adm-id-code">{u.academyId}</code></td>
-                            <td><span className={`adm-status st-${u.status}`}>{u.status}</span></td>
-                            <td>{u.lastLoginAt ? formatRelative(u.lastLoginAt) : 'Never'}</td>
+                            <td data-label="Branch">{u.branchName || 'All Branches'}</td>
+                            <td data-label="Academy ID"><code className="adm-id-code">{u.academyId}</code></td>
+                            <td data-label="Status"><span className={`adm-status st-${u.status}`}>{u.status}</span></td>
+                            <td data-label="Last Login">{u.lastLoginAt ? formatRelative(u.lastLoginAt) : 'Never'}</td>
                           </tr>
                         ))}
                       </tbody>
@@ -1850,18 +1937,10 @@ export default function AdminDashboard({ initialTab = 'dashboard' }) {
                   <span style={{ fontSize: '0.8rem', fontWeight: 600, color: '#334155', display: 'block', marginBottom: 6 }}>
                     Enroll in Multiple Courses (Linked to single Academy ID)
                   </span>
-                  <div className="adm-course-checks">
-                    {COURSE_OPTIONS.map((c) => (
-                      <label key={c} className="adm-check-pill">
-                        <input
-                          type="checkbox"
-                          checked={approveForm.courses.includes(c)}
-                          onChange={() => toggleCourseIn(setApproveForm, 'courses', c)}
-                        />
-                        <span>{c}</span>
-                      </label>
-                    ))}
-                  </div>
+                  <CoursePickerGrid
+                    selected={approveForm.courses}
+                    onToggle={(c) => toggleCourseIn(setApproveForm, 'courses', c)}
+                  />
                 </div>
 
                 <div className="adm-two-col">
@@ -1960,14 +2039,10 @@ export default function AdminDashboard({ initialTab = 'dashboard' }) {
 
               <div>
                 <span style={{ fontSize: '0.8rem', fontWeight: 600, color: '#334155', display: 'block', marginBottom: 6 }}>Courses</span>
-                <div className="adm-course-checks">
-                  {COURSE_OPTIONS.map((c) => (
-                    <label key={c} className="adm-check-pill">
-                      <input type="checkbox" checked={directForm.courses.includes(c)} onChange={() => toggleCourseIn(setDirectForm, 'courses', c)} />
-                      <span>{c}</span>
-                    </label>
-                  ))}
-                </div>
+                <CoursePickerGrid
+                  selected={directForm.courses}
+                  onToggle={(c) => toggleCourseIn(setDirectForm, 'courses', c)}
+                />
               </div>
 
               <div className="adm-two-col">
@@ -2011,18 +2086,10 @@ export default function AdminDashboard({ initialTab = 'dashboard' }) {
 
             <div style={{ marginBottom: 12 }}>
               <span style={{ fontSize: '0.8rem', fontWeight: 600, display: 'block', marginBottom: 6 }}>Courses to Activate on Re-Join:</span>
-              <div className="adm-course-checks">
-                {COURSE_OPTIONS.map((c) => (
-                  <label key={c} className="adm-check-pill">
-                    <input
-                      type="checkbox"
-                      checked={reEnrollCourses.includes(c)}
-                      onChange={() => setReEnrollCourses((prev) => prev.includes(c) ? prev.filter((x) => x !== c) : [...prev, c])}
-                    />
-                    <span>{c}</span>
-                  </label>
-                ))}
-              </div>
+              <CoursePickerGrid
+                selected={reEnrollCourses}
+                onToggle={(c) => setReEnrollCourses((prev) => prev.includes(c) ? prev.filter((x) => x !== c) : [...prev, c])}
+              />
             </div>
 
             {lookupResults.map((stu) => (
@@ -2290,6 +2357,114 @@ export default function AdminDashboard({ initialTab = 'dashboard' }) {
               <div className="adm-modal-actions">
                 <button type="button" className="adm-btn-light" onClick={() => setAdminModalRole(null)}>Cancel</button>
                 <button type="submit" className="adm-btn-gold" disabled={adminSubmitting}>{adminSubmitting ? 'Creating...' : 'Create Account'}</button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
+
+      {/* EDIT STUDENT PROFILE & COURSES MODAL */}
+      {editStudent && (
+        <div className="adm-modal-backdrop" onClick={() => setEditStudent(null)}>
+          <div className="adm-modal wide" onClick={(e) => e.stopPropagation()}>
+            <div className="adm-modal-head">
+              <h3>Edit Student Profile · {editStudent.academyId}</h3>
+              <button type="button" onClick={() => setEditStudent(null)}>×</button>
+            </div>
+            <form className="adm-modal-form" onSubmit={handleUpdateStudentProfile} noValidate>
+              <div className="adm-two-col">
+                <label>
+                  <span>Full Name *</span>
+                  <input value={editForm.full_name} onChange={(e) => setEditForm((f) => ({ ...f, full_name: e.target.value }))} />
+                </label>
+                <label>
+                  <span>Mobile Number *</span>
+                  <input maxLength={10} value={editForm.mobile_number} onChange={(e) => setEditForm((f) => ({ ...f, mobile_number: e.target.value }))} />
+                </label>
+              </div>
+
+              <div className="adm-two-col">
+                <label>
+                  <span>Branch</span>
+                  <select
+                    value={editForm.branch_id}
+                    disabled={!isSuperAdmin}
+                    onChange={(e) => setEditForm((f) => ({ ...f, branch_id: e.target.value }))}
+                  >
+                    {(dashboard?.branches || []).map((b) => (
+                      <option key={b.id} value={b.id}>{b.name}</option>
+                    ))}
+                  </select>
+                </label>
+                <label>
+                  <span>Joining Date</span>
+                  <input type="date" value={editForm.joining_date} onChange={(e) => setEditForm((f) => ({ ...f, joining_date: e.target.value }))} />
+                </label>
+              </div>
+
+              <div className="adm-two-col">
+                <label>
+                  <span>Gender</span>
+                  <select value={editForm.gender} onChange={(e) => setEditForm((f) => ({ ...f, gender: e.target.value }))}>
+                    <option value="">Select</option>
+                    <option value="Female">Female</option>
+                    <option value="Male">Male</option>
+                    <option value="Other">Other</option>
+                  </select>
+                </label>
+                <label>
+                  <span>Date of Birth</span>
+                  <input type="date" value={editForm.date_of_birth} onChange={(e) => setEditForm((f) => ({ ...f, date_of_birth: e.target.value }))} />
+                </label>
+              </div>
+
+              <div className="adm-two-col">
+                <label>
+                  <span>Parent / Guardian Name</span>
+                  <input value={editForm.guardian_name} onChange={(e) => setEditForm((f) => ({ ...f, guardian_name: e.target.value }))} />
+                </label>
+                <label>
+                  <span>Relationship</span>
+                  <select value={editForm.guardian_rel} onChange={(e) => setEditForm((f) => ({ ...f, guardian_rel: e.target.value }))}>
+                    <option value="">Select</option>
+                    <option value="Father">Father</option>
+                    <option value="Mother">Mother</option>
+                    <option value="Guardian">Guardian</option>
+                  </select>
+                </label>
+              </div>
+
+              <div className="adm-two-col">
+                <label>
+                  <span>Alternate Mobile</span>
+                  <input maxLength={10} value={editForm.alt_mobile} onChange={(e) => setEditForm((f) => ({ ...f, alt_mobile: e.target.value }))} />
+                </label>
+                <label>
+                  <span>Email</span>
+                  <input type="email" value={editForm.email} onChange={(e) => setEditForm((f) => ({ ...f, email: e.target.value }))} />
+                </label>
+              </div>
+
+              <label>
+                <span>Address</span>
+                <input value={editForm.address} onChange={(e) => setEditForm((f) => ({ ...f, address: e.target.value }))} />
+              </label>
+
+              <div>
+                <span style={{ fontSize: '0.8rem', fontWeight: 600, color: '#334155', display: 'block', marginBottom: 6 }}>
+                  Enrolled Courses
+                </span>
+                <CoursePickerGrid
+                  selected={editForm.courses}
+                  onToggle={(c) => toggleCourseIn(setEditForm, 'courses', c)}
+                />
+              </div>
+
+              {editErr && <div className="adm-error-banner">{editErr}</div>}
+
+              <div className="adm-modal-actions">
+                <button type="button" className="adm-btn-light" onClick={() => setEditStudent(null)}>Cancel</button>
+                <button type="submit" className="adm-btn-gold" disabled={editBusy}>{editBusy ? 'Saving...' : 'Save Changes'}</button>
               </div>
             </form>
           </div>

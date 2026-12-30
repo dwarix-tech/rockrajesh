@@ -80,9 +80,9 @@ import galKolahalamSquareImg from '../../images/gallery/kolahalam-marigold-squar
 import branchesCoverImg from '../../images/covers/branches-roadmap.jpg';
 import contactCoverImg from '../../images/covers/contact-cover.jpg';
 import founderCertImg from '../../images/certificates/founder-certified-dance-teacher.png';
+import academyRegCertImg from '../../images/certificates/society-registration-196-2026.jpg';
 import facMohiniImg from '../../images/faculty/mohini-joint-secretary.jpg';
 import facRaviKumarImg from '../../images/faculty/dasari-ravi-kumar-advisor.jpg';
-import facSatishKumarImg from '../../images/faculty/mahankali-satish-kumar-karate.jpg';
 import facGayatriImg from '../../images/faculty/kanuri-gayatri-secretary.jpg';
 import facVaralakshmiImg from '../../images/faculty/pasupuleti-varalakshmi-vp.jpg';
 import facSudhakarImg from '../../images/faculty/sri-sudhakar-film-director.jpg';
@@ -96,6 +96,11 @@ import galJuniorUmbrellaHonourImg from '../../images/gallery/junior-dance-umbrel
 import galJuniorAwardsStageImg from '../../images/gallery/junior-dance-awards-stage.jpg';
 import galJuniorMudra1Img from '../../images/gallery/junior-dance-temple-mudra-1.jpg';
 import galJuniorMudra2Img from '../../images/gallery/junior-dance-temple-mudra-2.jpg';
+import achSouthIndiaRecordImg from '../../images/achievements/south-india-record.jpg';
+import achStateTrophy2026Img from '../../images/achievements/state-trophy-2026.jpg';
+import achStateTrophy2025Img from '../../images/achievements/state-trophy-2025.jpg';
+import achStateTrophy2024Img from '../../images/achievements/state-trophy-2024.jpg';
+import achHatTrickImg from '../../images/achievements/hat-trick-achievement.jpg';
 
 export const site = {
   name: 'Rock Rajesh Academy',
@@ -104,6 +109,8 @@ export const site = {
   heroImage: null, // e.g. '/images/hero.jpg' – a real student performance photo
   founder: 'Sri Rock Rajesh',
   founderAward: 'Kalapuraskara Award Grahitha',
+  regNo: 'Reg. No: 196 of 2026',
+  regFull: 'Reg. No: 196 of 2026 (Registrar of Societies, Eluru — AP Societies Registration Act, 2001)',
   phone: '+91 90630 30366',
   altPhone: '+91 79893 06616',
   email: 'rockrajeshacademy@gmail.com',
@@ -163,9 +170,9 @@ export const heroShowcaseProfiles = [
   {
     src: facMohiniImg,
     pos: 'center 15%',
-    alt: 'Sri Mohan — Joint Secretary of RRA',
+    alt: 'Sri Mohini — Joint Secretary of RRA',
     role: 'Academy Leadership',
-    name: 'Sri Mohan',
+    name: 'Sri Mohini',
     award: 'Joint Secretary of RRA',
   },
   {
@@ -184,14 +191,6 @@ export const heroShowcaseProfiles = [
     name: 'Sri Sudhakar',
     award: 'Film Director · Chief Advisor',
   },
-  {
-    src: facSatishKumarImg,
-    pos: 'center 14%',
-    alt: 'Sri Mahankali Satish Kumar — Karate Black Belt 4th Dan & KAI Judge',
-    role: 'Karate Master & Judge',
-    name: 'Sri Mahankali Satish Kumar',
-    award: '4th Dan Black Belt · Karate Association of India Judge',
-  },
 ];
 
 export const founderCertificate = {
@@ -203,6 +202,19 @@ export const founderCertificate = {
   issuedDate: 'December 10, 2026',
   image: founderCertImg,
   skills: ['Teaching Foundations', 'Class Planning', 'Teaching Technique', 'Music & Choreography', 'Safety & Practice'],
+};
+
+export const academyRegistrationCertificate = {
+  title: 'Certificate of Registration — Government of Andhra Pradesh',
+  registeredName: 'ROCK RAJESH DANCERS ARTISTS AND MUSIC ACADEMY',
+  regNo: '196 of 2026',
+  authority: 'The Registrar of Societies, Eluru · Registration and Stamps Department, Govt. of AP',
+  act: 'Andhra Pradesh Societies Registration Act, 2001',
+  applicationNo: 'SCR01260012790390',
+  certCode: 'APESD AH 0636988',
+  issuedDate: '02 July 2026',
+  address: 'Assessment No. 562, Vadlapatla, Amberpeta, Bhimadole, Eluru District, Andhra Pradesh - 534401',
+  image: academyRegCertImg,
 };
 
 export const aboutGroupPhoto = hero02Img;
@@ -353,10 +365,9 @@ export const faculty = [
   { name: 'Sri Rock Rajesh', role: 'Founder & Director', field: 'Dance · Founder', image: heroTeacherImg, pos: '52% 14%', founder: true, bio: 'Kalapuraskara Award Grahitha & Certified Dance Teacher guiding all five academy branches.' },
   { name: 'Sri Varalakshmi', role: 'Vice President of Rock Rajesh Academy', field: 'Leadership', image: facVaralakshmiImg, pos: 'center 15%', bio: 'Vice President guiding academy initiatives, cultural programmes, and student encouragement.' },
   { name: 'Sri Kanuri Gayatri', role: 'Secretary of RRA', field: 'Leadership', image: facGayatriImg, pos: 'center 15%', bio: 'Secretary coordinating academy operations, stage events, and regional cultural showcases.' },
-  { name: 'Sri Mohan', role: 'Joint Secretary of RRA', field: 'Leadership', image: facMohiniImg, pos: 'center 15%', bio: 'Joint Secretary supporting branch activities, student welfare, and annual cultural celebrations.' },
+  { name: 'Sri Mohini', role: 'Joint Secretary of RRA', field: 'Leadership', image: facMohiniImg, pos: 'center 15%', bio: 'Joint Secretary supporting branch activities, student welfare, and annual cultural celebrations.' },
   { name: 'Sri Dasari Ravi Kumar', role: 'Chief Advisor', field: 'Chief Advisor', image: facRaviKumarImg, pos: 'center 15%', bio: 'Chief Advisor mentoring dramatic storytelling, screen presence, and academy productions.' },
   { name: 'Sri Sudhakar', role: 'Film Director · Chief Advisor', field: 'Chief Advisor', image: facSudhakarImg, pos: 'center 8%', bio: 'Film director & Chief Advisor mentoring camera craft, direction, and stage performance excellence.' },
-  { name: 'Sri Mahankali Satish Kumar', role: 'Karate Black Belt 4th Dan · KAI Judge', field: 'Karate Master', image: facSatishKumarImg, pos: 'center 14%', bio: 'Karate Black Belt 4th Dan and Karate Association of India Judge leading Shotokan Karate grading & training.' },
 ];
 
 /* --------------------------- ACHIEVEMENTS ------------------------- */
@@ -368,18 +379,18 @@ export const achievementHighlights = [
 ];
 
 export const achievementRecords = [
-  { year: '2025', title: 'South India Competition Record', level: 'South India', category: 'Record', location: 'Venue, City', note: 'Details and evidence to be added.', image: null },
-  { year: '2026', title: 'State-Level Dance Competition – Trophy Winner', level: 'State Level', category: 'Competition', location: 'Venue, City', note: 'Details and evidence to be added.', image: null },
-  { year: '2025', title: 'State-Level Dance Competition – Trophy Winner', level: 'State Level', category: 'Competition', location: 'Venue, City', note: 'Details and evidence to be added.', image: null },
-  { year: '2024', title: 'State-Level Dance Competition – Trophy Winner', level: 'State Level', category: 'Competition', location: 'Venue, City', note: 'Details and evidence to be added.', image: null },
-  { year: '2024', title: 'Hat-Trick Achievement', level: 'State Level', category: 'Special', location: 'Venue, City', note: 'Three consecutive state-level trophies.', image: null },
+  { year: '2025', title: 'South India Competition Record', level: 'South India', category: 'Record', location: 'Venue, City', note: 'Details and evidence to be added.', image: achSouthIndiaRecordImg },
+  { year: '2026', title: 'State-Level Dance Competition – Trophy Winner', level: 'State Level', category: 'Competition', location: 'Venue, City', note: 'Details and evidence to be added.', image: achStateTrophy2026Img },
+  { year: '2025', title: 'State-Level Dance Competition – Trophy Winner', level: 'State Level', category: 'Competition', location: 'Venue, City', note: 'Details and evidence to be added.', image: achStateTrophy2025Img },
+  { year: '2024', title: 'State-Level Dance Competition – Trophy Winner', level: 'State Level', category: 'Competition', location: 'Venue, City', note: 'Details and evidence to be added.', image: achStateTrophy2024Img },
+  { year: '2024', title: 'Hat-Trick Achievement', level: 'State Level', category: 'Special', location: 'Venue, City', note: 'Three consecutive state-level trophies.', image: achHatTrickImg },
 ];
 
 export const studentAchievements = [
-  { student: 'Student Name 01', title: 'Best Classical Dancer', event: 'State Competition', image: null },
-  { student: 'Student Name 02', title: 'First Prize – Western Dance', event: 'State Competition', image: null },
-  { student: 'Student Name 03', title: 'Best Expression Award', event: 'Annual Day', image: null },
-  { student: 'Student Name 04', title: 'Gold Medal – Solo Performance', event: 'South India Meet', image: null },
+  { student: 'Student Name 01', title: 'Best Classical Dancer', event: 'State Competition', image: hero09Img },
+  { student: 'Student Name 02', title: 'First Prize – Western Dance', event: 'State Competition', image: perf02Img },
+  { student: 'Student Name 03', title: 'Best Expression Award', event: 'Annual Day', image: galAwardStageCloseupImg },
+  { student: 'Student Name 04', title: 'Gold Medal – Solo Performance', event: 'South India Meet', image: galStudentShawl1Img },
 ];
 
 export const certificates = [

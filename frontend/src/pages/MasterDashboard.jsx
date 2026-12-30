@@ -465,10 +465,15 @@ export default function MasterDashboard() {
 
       {/* DARK NAVY LEFT SIDEBAR */}
       <aside className={`mst-sidebar ${mobileNavOpen ? 'open' : ''}`} aria-label="Master portal menu">
-        <Link to="/" className="mst-brand">
-          <img src={site.logo} alt="Rock Rajesh Academy" />
-          <div><strong>ROCK RAJESH</strong><span>ACADEMY</span></div>
-        </Link>
+        <div className="mst-brand-row">
+          <Link to="/" className="mst-brand">
+            <img src={site.logo} alt="Rock Rajesh Academy" />
+            <div><strong>ROCK RAJESH</strong><span>ACADEMY</span></div>
+          </Link>
+          <button type="button" className="mob-drawer-close dark" onClick={() => setMobileNavOpen(false)} aria-label="Close master menu">
+            <Icon name="close" size={20} />
+          </button>
+        </div>
 
         <nav className="mst-nav">
           <button type="button" className={`mst-nav-item ${activeTab === 'dashboard' ? 'active' : ''}`} onClick={() => navTo('dashboard')}>
@@ -538,6 +543,11 @@ export default function MasterDashboard() {
               </div>
               <button type="button" className="mst-logout-btn" onClick={handleLogout}>Logout</button>
             </div>
+          </div>
+          <div className="mob-identity-strip mst" aria-label="Master identity summary">
+            <span className="mob-id-pill role">Master · {master.specialization || 'Instructor'}</span>
+            <span className="mob-id-pill branch">{master.branchName || 'Central'}</span>
+            <span className="mob-id-pill code">{master.academyId}</span>
           </div>
         </header>
 
@@ -634,15 +644,15 @@ export default function MasterDashboard() {
                       </div>
                     ) : (
                       <div className="mst-table-wrap">
-                        <table className="mst-table">
+                        <table className="mst-table rra-mob-cards">
                           <thead>
                             <tr><th>Batch</th><th>Timetable</th><th>Students</th><th>Action</th></tr>
                           </thead>
                           <tbody>
                             {batches.map((bt) => (
                               <tr key={bt.id}>
-                                <td><strong>{bt.name}</strong></td>
-                                <td>
+                                <td data-label="Batch"><strong>{bt.name}</strong></td>
+                                <td data-label="Timetable">
                                   <div>
                                     <strong>{bt.courseName}</strong>
                                     <small style={{ display: 'block', color: '#64748b' }}>
@@ -650,8 +660,8 @@ export default function MasterDashboard() {
                                     </small>
                                   </div>
                                 </td>
-                                <td>{bt.students?.length || 0} Students</td>
-                                <td>
+                                <td data-label="Students">{bt.students?.length || 0} Students</td>
+                                <td data-label="Action" className="rra-mob-action-cell">
                                   <button type="button" className="mst-btn-gold sm" onClick={() => openBatchAttendance(bt)}>
                                     Take Attendance ({bt.students?.length || 0})
                                   </button>
@@ -764,19 +774,19 @@ export default function MasterDashboard() {
                     <div key={groupLabel} style={{ marginBottom: 16 }}>
                       <h3 style={{ fontSize: '0.92rem', marginBottom: 8 }}>{groupLabel}</h3>
                       <div className="mst-table-wrap">
-                        <table className="mst-table">
+                        <table className="mst-table rra-mob-cards">
                           <thead>
                             <tr><th>Batch Name</th><th>Discipline</th><th>Branch</th><th>Schedule</th><th>Students</th><th>Action</th></tr>
                           </thead>
                           <tbody>
                             {groupBatches.map((b) => (
                               <tr key={b.id}>
-                                <td><strong>{b.name}</strong></td>
-                                <td>{b.courseName}</td>
-                                <td>{b.branchName || '—'}</td>
-                                <td>{b.scheduleDays} · {b.startTime} - {b.endTime}</td>
-                                <td>{b.students?.length || 0}</td>
-                                <td>
+                                <td data-label="Batch"><strong>{b.name}</strong></td>
+                                <td data-label="Discipline">{b.courseName}</td>
+                                <td data-label="Branch">{b.branchName || '—'}</td>
+                                <td data-label="Schedule">{b.scheduleDays} · {b.startTime} - {b.endTime}</td>
+                                <td data-label="Students">{b.students?.length || 0}</td>
+                                <td data-label="Action" className="rra-mob-action-cell">
                                   <button type="button" className="mst-btn-gold sm" onClick={() => openBatchAttendance(b)}>
                                     Take Attendance ({b.students?.length || 0})
                                   </button>
@@ -793,20 +803,20 @@ export default function MasterDashboard() {
 
               <h3 style={{ fontSize: '0.92rem', marginBottom: 10 }}>Branch Students ({students.length})</h3>
               <div className="mst-table-wrap">
-                <table className="mst-table">
+                <table className="mst-table rra-mob-cards">
                   <thead><tr><th>Student</th><th>Academy ID</th><th>Mobile</th><th>Status</th></tr></thead>
                   <tbody>
                     {students.map((s) => (
                       <tr key={s.id}>
-                        <td>
+                        <td data-label="Student">
                           <div className="mst-stu-cell">
                             {s.photoUrl ? <img src={s.photoUrl} alt={s.fullName} /> : <span>{(s.fullName || 'S')[0].toUpperCase()}</span>}
                             <div><strong>{s.fullName}</strong>{s.guardianName && <small>Guardian: {s.guardianName}</small>}</div>
                           </div>
                         </td>
-                        <td><code>{s.academyId}</code></td>
-                        <td>{s.mobileNumber}</td>
-                        <td><span className={`mst-st st-${s.status}`}>{s.status}</span></td>
+                        <td data-label="Academy ID"><code>{s.academyId}</code></td>
+                        <td data-label="Mobile">{s.mobileNumber}</td>
+                        <td data-label="Status"><span className={`mst-st st-${s.status}`}>{s.status}</span></td>
                       </tr>
                     ))}
                   </tbody>
@@ -900,7 +910,7 @@ export default function MasterDashboard() {
                   ) : (
                     <>
                       <div className="mst-table-wrap">
-                        <table className="mst-table">
+                        <table className="mst-table rra-mob-cards">
                           <thead>
                             <tr>
                               <th>Student</th>
@@ -922,7 +932,7 @@ export default function MasterDashboard() {
                               })
                               .map((s) => (
                                 <tr key={s.id}>
-                                  <td>
+                                  <td data-label="Student">
                                     <div className="mst-stu-cell">
                                       {s.photoUrl ? (
                                         <img src={s.photoUrl} alt={s.fullName} />
@@ -932,9 +942,9 @@ export default function MasterDashboard() {
                                       <div><strong>{s.fullName}</strong></div>
                                     </div>
                                   </td>
-                                  <td><code>{s.academyId}</code></td>
-                                  <td><small>{s.enrolledCourse || 'Batch Member'}</small></td>
-                                  <td>
+                                  <td data-label="Academy ID"><code>{s.academyId}</code></td>
+                                  <td data-label="Course"><small>{s.enrolledCourse || 'Batch Member'}</small></td>
+                                  <td data-label="Attendance" className="rra-mob-action-cell">
                                     <div className="mst-att-btns">
                                       {['present', 'absent', 'excused'].map((st) => (
                                         <button
@@ -948,7 +958,7 @@ export default function MasterDashboard() {
                                       ))}
                                     </div>
                                   </td>
-                                  <td>
+                                  <td data-label="Remarks">
                                     <input
                                       type="text"
                                       className="mst-maker-note"
@@ -989,15 +999,15 @@ export default function MasterDashboard() {
                 <div className="mst-empty-box"><p>No attendance sessions recorded yet. Click Punch In above to start.</p></div>
               ) : (
                 <div className="mst-table-wrap">
-                  <table className="mst-table">
+                  <table className="mst-table rra-mob-cards">
                     <thead><tr><th>Date</th><th>Punch In</th><th>Punch Out</th><th>Duration</th></tr></thead>
                     <tbody>
                       {attendanceLogs.map((log) => (
                         <tr key={log.id}>
-                          <td>{formatDate(log.workDate || log.punchInAt)}</td>
-                          <td>{formatTime(log.punchInAt)}</td>
-                          <td>{log.punchOutAt ? formatTime(log.punchOutAt) : 'Active Now'}</td>
-                          <td>{formatDuration(log.punchInAt, log.punchOutAt || tickNow)}</td>
+                          <td data-label="Date">{formatDate(log.workDate || log.punchInAt)}</td>
+                          <td data-label="Punch In">{formatTime(log.punchInAt)}</td>
+                          <td data-label="Punch Out">{log.punchOutAt ? formatTime(log.punchOutAt) : 'Active Now'}</td>
+                          <td data-label="Duration">{formatDuration(log.punchInAt, log.punchOutAt || tickNow)}</td>
                         </tr>
                       ))}
                     </tbody>

@@ -210,7 +210,7 @@ export default function Dashboard() {
         <div className="stu-top-right">
           {isAdmin && <Link to="/admin/dashboard" className="stu-admin-pill">Open Admin Dashboard →</Link>}
           {!isAdmin && (
-            <button type="button" className="stu-btn-gold-sm" onClick={() => setProgressCardOpen(true)}>
+            <button type="button" className="stu-btn-gold-sm stu-top-pc-btn" onClick={() => setProgressCardOpen(true)}>
               <Icon name="award" size={14} />
               <span>Generate Progress Card</span>
             </button>
@@ -241,12 +241,31 @@ export default function Dashboard() {
             <button type="button" className="stu-top-logout" onClick={handleLogout}>Logout</button>
           </div>
         </div>
+        <div className="mob-identity-strip stu" aria-label="Active account summary">
+          <span className="mob-id-pill role">{ROLE_LABELS[user.role] || user.role}</span>
+          <span className="mob-id-pill branch">{user.branchName || 'Main Branch'}</span>
+          <span className="mob-id-pill code">{user.academyId}</span>
+          {!isAdmin && (
+            <button type="button" className="mob-id-action" onClick={() => setProgressCardOpen(true)}>
+              Progress Card
+            </button>
+          )}
+        </div>
       </header>
 
       <div className="stu-body-wrap">
         {mobileNavOpen && <div className="stu-backdrop" aria-hidden="true" onClick={() => setMobileNavOpen(false)} />}
 
         <aside className={`stu-sidebar ${mobileNavOpen ? 'open' : ''}`} aria-label="Portal navigation">
+          <div className="mob-drawer-head stu">
+            <div>
+              <strong>{user.fullName}</strong>
+              <small>{user.academyId} · {user.branchName || 'Main Branch'}</small>
+            </div>
+            <button type="button" className="mob-drawer-close stu" onClick={() => setMobileNavOpen(false)} aria-label="Close portal menu">
+              <Icon name="close" size={20} />
+            </button>
+          </div>
           <nav className="stu-nav">
             <button type="button" className={`stu-nav-item ${activeTab === 'dashboard' ? 'active' : ''}`} onClick={() => navTo('dashboard')}>
               <Icon name="home" size={16} /><span>Dashboard</span>
@@ -374,21 +393,21 @@ export default function Dashboard() {
                       </div>
                     ) : (
                       <div className="stu-table-wrap">
-                        <table className="stu-table">
+                        <table className="stu-table rra-mob-cards">
                           <thead><tr><th>Course</th><th>Batch / Schedule</th><th>Enrolled Since</th><th>Status</th></tr></thead>
                           <tbody>
                             {enrollments.map((en) => {
                               const matchingBatch = batches.find((b) => b.courseName.toLowerCase() === en.courseName.toLowerCase());
                               return (
                                 <tr key={en.id}>
-                                  <td><strong>{en.courseName}</strong></td>
-                                  <td>
+                                  <td data-label="Course"><strong>{en.courseName}</strong></td>
+                                  <td data-label="Batch / Schedule">
                                     {matchingBatch
                                       ? `${matchingBatch.name} (${matchingBatch.scheduleDays} · ${matchingBatch.startTime})`
                                       : 'Batch allotment in progress'}
                                   </td>
-                                  <td>{formatDate(en.enrolledAt)}</td>
-                                  <td><span className={`stu-pill-status st-${en.status}`}>{en.status}</span></td>
+                                  <td data-label="Enrolled">{formatDate(en.enrolledAt)}</td>
+                                  <td data-label="Status"><span className={`stu-pill-status st-${en.status}`}>{en.status}</span></td>
                                 </tr>
                               );
                             })}
@@ -470,16 +489,16 @@ export default function Dashboard() {
                 <div className="stu-empty-phase"><p>No class attendance marks recorded yet.</p></div>
               ) : (
                 <div className="stu-table-wrap">
-                  <table className="stu-table">
+                  <table className="stu-table rra-mob-cards">
                     <thead><tr><th>Date</th><th>Batch</th><th>Course</th><th>Marked By</th><th>Status</th></tr></thead>
                     <tbody>
                       {attendance.recentMarks.map((m) => (
                         <tr key={m.id}>
-                          <td>{formatDate(m.attendanceDate)}</td>
-                          <td>{m.batchName}</td>
-                          <td>{m.courseName}</td>
-                          <td>{m.markedByName || 'Master'}</td>
-                          <td><span className={`stu-pill-status att-${m.status}`}>{m.status}</span></td>
+                          <td data-label="Date">{formatDate(m.attendanceDate)}</td>
+                          <td data-label="Batch">{m.batchName}</td>
+                          <td data-label="Course">{m.courseName}</td>
+                          <td data-label="Marked By">{m.markedByName || 'Master'}</td>
+                          <td data-label="Status"><span className={`stu-pill-status att-${m.status}`}>{m.status}</span></td>
                         </tr>
                       ))}
                     </tbody>
@@ -495,7 +514,7 @@ export default function Dashboard() {
                 <div className="stu-card-title"><Icon name="award" size={16} /><span>Color-Coded Fee Ledger &amp; Receipts</span></div>
               </div>
               <div className="stu-table-wrap" style={{ marginBottom: 20 }}>
-                <table className="stu-table">
+                <table className="stu-table rra-mob-cards">
                   <thead><tr><th>Period / Label</th><th>Cycle Date</th><th>Bucket</th><th>Amount</th><th>Status</th></tr></thead>
                   <tbody>
                     {invoices.length === 0 ? (
@@ -503,11 +522,11 @@ export default function Dashboard() {
                     ) : (
                       invoices.map((inv) => (
                         <tr key={inv.id}>
-                          <td><strong>{inv.periodLabel}</strong></td>
-                          <td>{formatDate(inv.billingCycleDate)}</td>
-                          <td>{inv.bucket}</td>
-                          <td>₹{inv.amountDue.toLocaleString('en-IN')}</td>
-                          <td><span className={`stu-fee-badge fee-${inv.status}`}>{inv.status}</span></td>
+                          <td data-label="Period"><strong>{inv.periodLabel}</strong></td>
+                          <td data-label="Cycle Date">{formatDate(inv.billingCycleDate)}</td>
+                          <td data-label="Type">{inv.bucket}</td>
+                          <td data-label="Amount">₹{inv.amountDue.toLocaleString('en-IN')}</td>
+                          <td data-label="Status"><span className={`stu-fee-badge fee-${inv.status}`}>{inv.status}</span></td>
                         </tr>
                       ))
                     )}
@@ -517,7 +536,7 @@ export default function Dashboard() {
 
               <h3 style={{ fontSize: '0.95rem', marginBottom: 10 }}>Payment Receipts ({payments.length})</h3>
               <div className="stu-table-wrap">
-                <table className="stu-table">
+                <table className="stu-table rra-mob-cards">
                   <thead><tr><th>Receipt No.</th><th>For</th><th>Method</th><th>Amount</th><th>Paid On</th><th>Receipt</th></tr></thead>
                   <tbody>
                     {payments.length === 0 ? (
@@ -525,12 +544,12 @@ export default function Dashboard() {
                     ) : (
                       payments.map((p) => (
                         <tr key={p.id}>
-                          <td><code>{p.receiptNumber}</code></td>
-                          <td>{p.periodLabel}</td>
-                          <td>{p.paymentMethod}</td>
-                          <td>₹{p.amountPaid.toLocaleString('en-IN')}</td>
-                          <td>{formatDate(p.paidAt)}</td>
-                          <td>
+                          <td data-label="Receipt No."><code>{p.receiptNumber}</code></td>
+                          <td data-label="For">{p.periodLabel}</td>
+                          <td data-label="Method">{p.paymentMethod}</td>
+                          <td data-label="Amount">₹{p.amountPaid.toLocaleString('en-IN')}</td>
+                          <td data-label="Paid On">{formatDate(p.paidAt)}</td>
+                          <td data-label="Action" className="rra-mob-action-cell">
                             <button type="button" className="stu-btn-navy sm" onClick={() => handleOpenReceipt(p.id)}>
                               Print Receipt
                             </button>

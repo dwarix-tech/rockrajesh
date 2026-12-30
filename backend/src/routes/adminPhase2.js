@@ -593,6 +593,149 @@ export function createAdminPhase2Router(pool) {
     }
   });
 
+  // Update existing student profile details and enrolled courses (RBAC branch-scoped)
+  router.patch('/students/:id', ...guard, async (req, res, next) => {
+    try {
+      const studentId = Number(req.params.id);
+      if (!Number.isInteger(studentId) || studentId <= 0) {
+        return res.status(400).json({ error: 'Invalid student id' });
+      }
+      const body = req.body || {};
+
+      const existingRes = await pool.query(
+        `SELECT u.*, b.name AS branch_name, b.base_code AS branch_code
+         FROM users u
+         LEFT JOIN branches b ON b.id = u.branch_id
+         WHERE u.id = $1 AND u.role = 'student_parent'
+         LIMIT 1`,
+        [studentId]
+      );
+      if (existingRes.rowCount === 0) {
+        return res.status(404).json({ error: 'Student account not found' });
+      }
+      const target = existingRes.rows[0];
+      if (req.user.role === 'branch_admin' && Number(target.branch_id) !== Number(req.user.branchId)) {
+        return res.status(403).json({ error: 'Cannot edit student from another branch' });
+      }
+
+      const fullName = cleanOptionalText(body.full_name ?? body.fullName) || target.full_name;
+      const mobileNumber = cleanOptionalText(body.mobile_number ?? body.mobileNumber) || target.mobile_number;
+      if (!MOBILE_RE.test(mobileNumber)) {
+        return res.status(400).json({ error: 'Valid 10-digit mobile number is required' });
+      }
+      const email = body.email !== undefined ? cleanOptionalText(body.email) : target.email;
+      const altMobile = body.alt_mobile !== undefined || body.altMobile !== undefined
+        ? cleanOptionalText(body.alt_mobile ?? body.altMobile)
+        : undefined;
+      if (altMobile && !MOBILE_RE.test(altMobile)) {
+        return res.status(400).json({ error: 'Alternate mobile must be a valid 10-digit number' });
+      }
+
+      let branchId = target.branch_id;
+      let branchName = target.branch_name;
+      let branchCode = target.branch_code;
+      if (req.user.role === 'super_admin' && (body.branch_id || body.branchId)) {
+        const b = await findBranchById(pool, body.branch_id ?? body.branchId);
+        if (!b) return res.status(400).json({ error: 'Selected branch was not found' });
+        branchId = b.id;
+        branchName = b.name;
+        branchCode = b.base_code;
+      }
+
+      const dupCheck = await pool.query(
+        `SELECT mobile_number, email FROM users
+         WHERE id <> $1 AND (mobile_number = $2 OR ($3::text IS NOT NULL AND LOWER(email) = LOWER($3)))
+         LIMIT 1`,
+        [studentId, mobileNumber, email]
+      );
+      if (dupCheck.rowCount > 0) {
+        return res.status(409).json({ error: 'Mobile number or email is already used by another account' });
+      }
+
+      const updatedPayload = await withTransaction(pool, async (client) => {
+        const uUpd = await client.query(
+          `UPDATE users
+           SET full_name = $1, mobile_number = $2, email = $3, branch_id = $4, updated_at = NOW()
+           WHERE id = $5
+           RETURNING id, academy_id, role, branch_id, full_name, mobile_number, email, photo_url, status, created_at`,
+          [fullName, mobileNumber, email, branchId, studentId]
+        );
+        const userRow = uUpd.rows[0];
+        userRow.branch_name = branchName;
+        userRow.branch_code = branchCode;
+
+        const existingProf = await client.query(
+          `SELECT * FROM student_profiles WHERE user_id = $1 LIMIT 1`,
+          [studentId]
+        );
+        const prev = existingProf.rows[0] || {};
+        const nextGender = body.gender !== undefined ? cleanOptionalText(body.gender) : prev.gender ?? null;
+        const nextDob = body.date_of_birth !== undefined || body.dob !== undefined
+          ? cleanOptionalDate(body.date_of_birth ?? body.dob)
+          : prev.date_of_birth ?? null;
+        const nextGuardian = body.guardian_name !== undefined || body.guardianName !== undefined
+          ? cleanOptionalText(body.guardian_name ?? body.guardianName)
+          : prev.guardian_name ?? null;
+        const nextRel = body.guardian_rel !== undefined || body.guardianRel !== undefined
+          ? cleanOptionalText(body.guardian_rel ?? body.guardianRel)
+          : prev.guardian_rel ?? null;
+        const nextAlt = altMobile !== undefined ? altMobile : prev.alt_mobile ?? null;
+        const nextAddr = body.address !== undefined ? cleanOptionalText(body.address) : prev.address ?? null;
+        const nextJoin = body.joining_date !== undefined || body.joiningDate !== undefined
+          ? cleanOptionalDate(body.joining_date ?? body.joiningDate)
+          : prev.joining_date ?? null;
+
+        if (existingProf.rowCount === 0) {
+          await client.query(
+            `INSERT INTO student_profiles (
+               user_id, student_name, gender, date_of_birth, guardian_name, guardian_rel, alt_mobile, address, joining_date
+             ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)`,
+            [studentId, fullName, nextGender, nextDob, nextGuardian, nextRel, nextAlt, nextAddr, nextJoin]
+          );
+        } else {
+          await client.query(
+            `UPDATE student_profiles
+             SET student_name = $1, gender = $2, date_of_birth = $3, guardian_name = $4,
+                 guardian_rel = $5, alt_mobile = $6, address = $7, joining_date = $8
+             WHERE user_id = $9`,
+            [fullName, nextGender, nextDob, nextGuardian, nextRel, nextAlt, nextAddr, nextJoin, studentId]
+          );
+        }
+
+        let enrollments = [];
+        if (body.courses !== undefined) {
+          const courses = normalizeCoursesInput(body.courses);
+          await client.query(
+            `UPDATE student_enrollments SET status = 'dropped' WHERE student_user_id = $1`,
+            [studentId]
+          );
+          if (courses.length > 0) {
+            enrollments = await applyStudentEnrollmentSetup(client, {
+              studentUserId: studentId,
+              branchId,
+              courses,
+              joiningDate: nextJoin || new Date().toISOString().slice(0, 10),
+            });
+          }
+        } else {
+          const curEn = await client.query(
+            `SELECT * FROM student_enrollments WHERE student_user_id = $1 AND status = 'active' ORDER BY id ASC`,
+            [studentId]
+          );
+          enrollments = curEn.rows;
+        }
+
+        return { user: serializeUser(userRow), enrollments };
+      });
+
+      return res.json(updatedPayload);
+    } catch (err) {
+      const uniqueErr = mapUniqueError(err);
+      if (uniqueErr) return res.status(409).json(uniqueErr);
+      return next(err);
+    }
+  });
+
   // Lookup existing/dropped student by Academy ID, mobile, or email for Re-enrollment
   router.get('/students/lookup', ...guard, async (req, res, next) => {
     try {

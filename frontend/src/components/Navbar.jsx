@@ -122,9 +122,11 @@ export default function Navbar({ introActive = false }) {
             </a>
           </div>
           <div className="topbar-right">
+            <Link to="/about#registration" className="topbar-pill topbar-reg-pill" title={site.regFull}>
+              <i aria-hidden="true" />{site.regNo} · Govt. Recognized
+            </Link>
             <span className="topbar-pill"><i aria-hidden="true" />5 Branches</span>
             <span className="topbar-pill"><i aria-hidden="true" />Dance · Music · Acting</span>
-            <span className="topbar-pill"><i aria-hidden="true" />State-Level Awardees</span>
           </div>
         </div>
       </div>
@@ -164,7 +166,7 @@ export default function Navbar({ introActive = false }) {
 
         <div className="nav-cta">
           <Link to={user ? '/portal' : '/login'} className="btn btn-outline btn-sm">
-            <Icon name="lock" size={15} /> {user ? 'Portal' : 'Login'}
+            <Icon name="lock" size={15} className="nav-cta-ico" /> <span>{user ? 'Portal' : 'Login'}</span>
           </Link>
           <Link to="/register" className="btn btn-gold btn-sm">
             Enroll Now

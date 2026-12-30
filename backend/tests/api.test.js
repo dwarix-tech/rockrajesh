@@ -1014,4 +1014,26 @@ test('Phase 1: migrations, branches seed, concurrency-safe IDs, multi-identifier
   assert.equal(stuSpecBody.user.profile.student_name, 'Specialization Student');
   assert.equal(stuSpecBody.user.enrollments.length, 1);
   assert.equal(stuSpecBody.user.enrollments[0].courseName, 'Dance');
+
+  // Edit Student Profile & Courses (super_admin allowed; cross-branch branch_admin blocked 403)
+  const dtEditBlockedRes = await fetch(`${baseUrl}/api/admin/students/${stuSpecBody.user.id}`, {
+    method: 'PATCH',
+    headers: { 'Content-Type': 'application/json', Cookie: dtAdminCookie },
+    body: JSON.stringify({ full_name: 'Hacked Name' }),
+  });
+  assert.equal(dtEditBlockedRes.status, 403);
+
+  const editStuRes = await fetch(`${baseUrl}/api/admin/students/${stuSpecBody.user.id}`, {
+    method: 'PATCH',
+    headers: { 'Content-Type': 'application/json', Cookie: adminCookie },
+    body: JSON.stringify({
+      full_name: 'Specialization Student Updated',
+      guardian_name: 'Parent Updated',
+      courses: ['Bharatanatyam', 'Kuchipudi'],
+    }),
+  });
+  assert.equal(editStuRes.status, 200);
+  const editStuBody = await editStuRes.json();
+  assert.equal(editStuBody.user.fullName, 'Specialization Student Updated');
+  assert.equal(editStuBody.enrollments.length, 2);
 });

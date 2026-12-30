@@ -18,6 +18,10 @@ export default function Footer() {
             A premium performing arts academy nurturing the next generation of dancers,
             musicians and actors.
           </p>
+          <Link to="/about#registration" className="foot-reg-badge" title="View Government Registration Certificate">
+            <Icon name="shield" size={14} />
+            <span>{site.regFull}</span>
+          </Link>
           <div className="socials">
             <a href={site.social.instagram} target="_blank" rel="noreferrer" aria-label="Instagram">
               <Icon name="instagram" size={16} />
@@ -101,6 +105,7 @@ export default function Footer() {
       <div className="foot-bottom">
         <div className="container">
           <span>© {new Date().getFullYear()} Rock Rajesh Academy. All rights reserved.</span>
+          <span>{site.regFull}</span>
           <span>Founder &amp; Director: {site.founder}</span>
         </div>
       </div>

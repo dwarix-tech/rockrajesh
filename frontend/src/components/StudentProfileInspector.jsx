@@ -35,6 +35,7 @@ export default function StudentProfileInspector({
   busyInvoiceId,
   onClear,
   onAddStudent,
+  onEditProfile,
   onMarkReceived,
   onBranchSelect,
   onGenerateProgressCard,
@@ -146,6 +147,11 @@ export default function StudentProfileInspector({
             <button type="button" className="spi-btn-outline" onClick={onClear}>
               Clear Selection
             </button>
+            {onEditProfile && (
+              <button type="button" className="spi-btn-outline" onClick={() => onEditProfile(data)}>
+                Edit Profile
+              </button>
+            )}
             <button type="button" className="spi-btn-purple" onClick={onAddStudent}>
               + Add Student
             </button>
@@ -337,7 +343,7 @@ export default function StudentProfileInspector({
               </div>
             ) : (
               <div className="spi-table-scroll">
-                <table className="spi-fee-table">
+                <table className="spi-fee-table rra-mob-cards">
                   <thead>
                     <tr>
                       <th>S.No</th>
@@ -367,19 +373,19 @@ export default function StudentProfileInspector({
                       const isUnpaid = inv.status === 'pending' || inv.status === 'partial';
                       return (
                         <tr key={inv.id}>
-                          <td>{idx + 1}</td>
-                          <td>
+                          <td data-label="S.No">{idx + 1}</td>
+                          <td data-label="Period">
                             <strong>{inv.periodLabel}</strong>
                             {inv.bucket !== 'monthly' && (
                               <small className="spi-bucket-tag"> ({inv.bucket})</small>
                             )}
                           </td>
-                          <td>{Number(inv.amountDue || 0).toLocaleString('en-IN')}</td>
-                          <td>
+                          <td data-label="Amount">₹{Number(inv.amountDue || 0).toLocaleString('en-IN')}</td>
+                          <td data-label="Status">
                             <span className={`spi-fee-pill ${statusCls}`}>{statusText}</span>
                           </td>
-                          <td>{inv.paymentDate ? formatInspectorDate(inv.paymentDate) : '—'}</td>
-                          <td>
+                          <td data-label="Payment Date">{inv.paymentDate ? formatInspectorDate(inv.paymentDate) : '—'}</td>
+                          <td data-label="Action" className="rra-mob-action-cell">
                             {isUnpaid ? (
                               <button
                                 type="button"
