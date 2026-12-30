@@ -17,7 +17,7 @@ export function createPortalRouter(pool) {
 
       const userRes = await pool.query(
         `SELECT u.id, u.academy_id, u.role, u.branch_id, u.full_name, u.mobile_number,
-                u.email, u.photo_url, u.status, u.created_at,
+                u.email, u.photo_url, u.blood_group, u.status, u.created_at,
                 b.name AS branch_name, b.base_code AS branch_code,
                 sp.gender, sp.date_of_birth, sp.guardian_name, sp.guardian_rel,
                 sp.alt_mobile, sp.address, sp.joining_date
@@ -54,6 +54,7 @@ export function createPortalRouter(pool) {
         ),
         pool.query(
           `SELECT sa.id, sa.attendance_date, sa.status, sa.notes,
+                  COALESCE(sa.marked_at, sa.created_at) AS marked_at,
                   bt.name AS batch_name, bt.course_name
            FROM student_attendance sa
            JOIN batches bt ON bt.id = sa.batch_id
@@ -116,9 +117,16 @@ export function createPortalRouter(pool) {
         notes: inv.notes,
       }));
 
-      const totalPaid = invoices
-        .filter((i) => i.status === 'paid' || i.status === 'advance')
-        .reduce((sum, i) => sum + Number(i.amountPaid || i.amountDue), 0);
+      const totalPaid = invoices.reduce(
+        (sum, i) =>
+          sum +
+          (i.status === 'paid' || i.status === 'advance'
+            ? Number(i.amountPaid || i.amountDue)
+            : i.status === 'partial'
+              ? Number(i.amountPaid || 0)
+              : 0),
+        0
+      );
       const totalPending = invoices
         .filter((i) => i.status === 'pending' || i.status === 'partial')
         .reduce((sum, i) => sum + Math.max(0, Number(i.amountDue) - Number(i.amountPaid)), 0);
@@ -149,6 +157,7 @@ export function createPortalRouter(pool) {
           mobileNumber: student.mobile_number,
           email: student.email,
           photoUrl: student.photo_url,
+          bloodGroup: student.blood_group ?? null,
           status: student.status,
           gender: student.gender,
           dateOfBirth: student.date_of_birth,
@@ -184,6 +193,7 @@ export function createPortalRouter(pool) {
           recentMarks: marks.map((m) => ({
             id: m.id,
             attendanceDate: m.attendance_date,
+            markedAt: m.marked_at,
             status: m.status,
             batchName: m.batch_name,
             courseName: m.course_name,
@@ -307,6 +317,7 @@ export function createPortalRouter(pool) {
 
       const attRes = await pool.query(
         `SELECT sa.id, sa.attendance_date, sa.status, sa.notes,
+                COALESCE(sa.marked_at, sa.created_at) AS marked_at,
                 bt.name AS batch_name, bt.course_name, b.name AS branch_name,
                 mu.full_name AS marked_by_name
          FROM student_attendance sa
@@ -336,6 +347,7 @@ export function createPortalRouter(pool) {
         recentMarks: rows.map((r) => ({
           id: r.id,
           attendanceDate: r.attendance_date,
+          markedAt: r.marked_at,
           status: r.status,
           batchName: r.batch_name,
           courseName: r.course_name,

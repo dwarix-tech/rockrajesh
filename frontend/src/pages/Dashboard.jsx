@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
+import QRCode from 'qrcode';
 import {
   apiFetch,
   clearSession,
@@ -9,7 +10,9 @@ import {
 import { courseCategories, events as siteEvents, site } from '../data/siteData.js';
 import { usePageTitle } from '../hooks.js';
 import Icon from '../components/Icon.jsx';
+import PasswordInput from '../components/PasswordInput.jsx';
 import ProgressCardModal from '../components/ProgressCardModal.jsx';
+import { summarizeAwards } from '../utils/awardsSummary.js';
 
 const STATUS_LABELS = {
   pending_approval: 'Pending Approval',
@@ -31,19 +34,11 @@ function formatDate(iso) {
   return d.toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' });
 }
 
-function buildQrCells(code) {
-  const str = String(code || 'RRA20261001');
-  const cells = [];
-  for (let r = 0; r < 7; r += 1) {
-    for (let c = 0; c < 7; c += 1) {
-      const isCorner = (r < 2 && c < 2) || (r < 2 && c > 4) || (r > 4 && c < 2);
-      const hash = str.charCodeAt((r * 7 + c) % str.length) + r * 3 + c * 5;
-      if (isCorner || hash % 2 === 0) {
-        cells.push({ x: c * 10 + 5, y: r * 10 + 5 });
-      }
-    }
-  }
-  return cells;
+function formatTime(iso) {
+  if (!iso) return '—';
+  const d = new Date(iso);
+  if (Number.isNaN(d.getTime())) return '—';
+  return d.toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit' });
 }
 
 export default function Dashboard() {
@@ -60,6 +55,7 @@ export default function Dashboard() {
   const [receiptModal, setReceiptModal] = useState(null);
   const [portalAttendance, setPortalAttendance] = useState(null);
   const [progressCardOpen, setProgressCardOpen] = useState(false);
+  const [qrUrl, setQrUrl] = useState('');
   const [pwForm, setPwForm] = useState({ currentPassword: '', newPassword: '', confirmPassword: '' });
   const [pwState, setPwState] = useState({ loading: false, error: '', success: '' });
 
@@ -152,7 +148,32 @@ export default function Dashboard() {
     []
   );
 
-  const qrCells = useMemo(() => buildQrCells(user?.academyId), [user?.academyId]);
+  const qrAcademyId = portalData?.student?.academyId || user?.academyId || '';
+  const qrFullName = portalData?.student?.fullName || user?.fullName || '';
+  const qrBranchName = portalData?.student?.branchName || user?.branchName || 'RRA';
+
+  useEffect(() => {
+    if (!qrAcademyId) {
+      setQrUrl('');
+      return undefined;
+    }
+    let active = true;
+    const payload = `${qrAcademyId} | ${qrFullName} | ${qrBranchName} | Rock Rajesh Academy`;
+    QRCode.toDataURL(payload, {
+      width: 140,
+      margin: 1,
+      color: { dark: '#182a54', light: '#ffffff' },
+    })
+      .then((url) => {
+        if (active) setQrUrl(url);
+      })
+      .catch(() => {
+        if (active) setQrUrl('');
+      });
+    return () => {
+      active = false;
+    };
+  }, [qrAcademyId, qrFullName, qrBranchName]);
 
   if (loading) {
     return (
@@ -181,6 +202,7 @@ export default function Dashboard() {
   const payments = portalData?.payments || [];
   const evaluations = portalData?.evaluations || [];
   const awards = portalData?.awards || [];
+  const awardStats = summarizeAwards(awards);
 
   const profile = user.profile || {};
   const joinedDate = formatDate(student.joiningDate || profile.joining_date || user.createdAt);
@@ -368,14 +390,15 @@ export default function Dashboard() {
                 </div>
 
                 <div className="stu-card">
-                  <div className="stu-card-title"><Icon name="trophy" size={16} /><span>Awards &amp; Achievements</span></div>
+                  <div className="stu-card-title"><Icon name="trophy" size={16} /><span>Awards &amp; Gifts Received</span></div>
                   <div className="stu-awards-kpi">
-                    <strong className="stu-big-num">{awards.length} Awards Received</strong>
-                    <span>
-                      {awards.length > 0
-                        ? awards.slice(0, 2).map((a) => a.title).join(', ')
-                        : 'Your certificates & stage trophies will display here.'}
-                    </span>
+                    <strong className="stu-big-num">{awardStats.wonCount} Won · {awardStats.attendedCount} Attended</strong>
+                    <div className="rra-award-mini-pills">
+                      <span>🏆 Attended: <strong>{awardStats.attendedCount}</strong></span>
+                      <span>🥇 Won: <strong>{awardStats.wonCount}</strong></span>
+                      <span>🎁 Gifts: <strong>{awardStats.giftsCount}</strong></span>
+                      <span>📜 Certs: <strong>{awardStats.certificatesCount}</strong></span>
+                    </div>
                   </div>
                 </div>
               </section>
@@ -419,8 +442,14 @@ export default function Dashboard() {
 
                   <div className="stu-card">
                     <div className="stu-card-head">
-                      <div className="stu-card-title"><Icon name="trophy" size={16} /><span>Awards, Medals &amp; Performance History</span></div>
+                      <div className="stu-card-title"><Icon name="trophy" size={16} /><span>Awards &amp; Gifts Received</span></div>
                       <Link to="/achievements" className="stu-inline-link">Academy Records →</Link>
+                    </div>
+                    <div className="rra-award-stats-strip">
+                      <div className="rra-award-stat attended"><span>Attended</span><strong>{awardStats.attendedCount}</strong></div>
+                      <div className="rra-award-stat won"><span>Won</span><strong>{awardStats.wonCount}</strong></div>
+                      <div className="rra-award-stat gifts"><span>Gifts / Shawls</span><strong>{awardStats.giftsCount}</strong></div>
+                      <div className="rra-award-stat certs"><span>Certificates</span><strong>{awardStats.certificatesCount}</strong></div>
                     </div>
                     {awards.length === 0 ? (
                       <div className="stu-empty-phase"><p>No individual awards recorded for {user.academyId} yet.</p></div>
@@ -490,11 +519,12 @@ export default function Dashboard() {
               ) : (
                 <div className="stu-table-wrap">
                   <table className="stu-table rra-mob-cards">
-                    <thead><tr><th>Date</th><th>Batch</th><th>Course</th><th>Marked By</th><th>Status</th></tr></thead>
+                    <thead><tr><th>Date</th><th>Marked Time</th><th>Batch</th><th>Course</th><th>Marked By</th><th>Status</th></tr></thead>
                     <tbody>
                       {attendance.recentMarks.map((m) => (
                         <tr key={m.id}>
                           <td data-label="Date">{formatDate(m.attendanceDate)}</td>
+                          <td data-label="Marked Time">{formatTime(m.markedAt)}</td>
                           <td data-label="Batch">{m.batchName}</td>
                           <td data-label="Course">{m.courseName}</td>
                           <td data-label="Marked By">{m.markedByName || 'Master'}</td>
@@ -520,15 +550,29 @@ export default function Dashboard() {
                     {invoices.length === 0 ? (
                       <tr><td colSpan={5} style={{ textAlign: 'center', color: '#64748b' }}>No invoices yet.</td></tr>
                     ) : (
-                      invoices.map((inv) => (
+                      invoices.map((inv) => {
+                        const bal = Math.max(0, Number(inv.amountDue || 0) - Number(inv.amountPaid || 0));
+                        return (
                         <tr key={inv.id}>
                           <td data-label="Period"><strong>{inv.periodLabel}</strong></td>
                           <td data-label="Cycle Date">{formatDate(inv.billingCycleDate)}</td>
                           <td data-label="Type">{inv.bucket}</td>
-                          <td data-label="Amount">₹{inv.amountDue.toLocaleString('en-IN')}</td>
-                          <td data-label="Status"><span className={`stu-fee-badge fee-${inv.status}`}>{inv.status}</span></td>
+                          <td data-label="Amount">
+                            <strong>₹{inv.amountDue.toLocaleString('en-IN')}</strong>
+                            {inv.status === 'partial' && (
+                              <small style={{ display: 'block', color: '#b45309', fontWeight: 600 }}>
+                                Paid ₹{inv.amountPaid.toLocaleString('en-IN')} · Bal ₹{bal.toLocaleString('en-IN')}
+                              </small>
+                            )}
+                          </td>
+                          <td data-label="Status">
+                            <span className={`stu-fee-badge fee-${inv.status}`}>
+                              {inv.status === 'partial' ? `Partial (₹${bal.toLocaleString('en-IN')} Due)` : inv.status}
+                            </span>
+                          </td>
                         </tr>
-                      ))
+                        );
+                      })
                     )}
                   </tbody>
                 </table>
@@ -566,13 +610,19 @@ export default function Dashboard() {
           {activeTab === 'awards' && (
             <div className="stu-card">
               <div className="stu-card-head">
-                <div className="stu-card-title"><Icon name="trophy" size={16} /><span>My Performances, Medals &amp; Awards ({awards.length})</span></div>
+                <div className="stu-card-title"><Icon name="trophy" size={16} /><span>Awards &amp; Gifts Received ({awards.length})</span></div>
                 {!isAdmin && (
                   <button type="button" className="stu-btn-gold-sm" onClick={() => setProgressCardOpen(true)}>
                     <Icon name="award" size={14} />
                     <span>Generate Progress Card</span>
                   </button>
                 )}
+              </div>
+              <div className="rra-award-stats-strip" style={{ marginBottom: 14 }}>
+                <div className="rra-award-stat attended"><span>Competitions Attended</span><strong>{awardStats.attendedCount}</strong></div>
+                <div className="rra-award-stat won"><span>Prizes &amp; Medals Won</span><strong>{awardStats.wonCount}</strong></div>
+                <div className="rra-award-stat gifts"><span>Gifts &amp; Shawls</span><strong>{awardStats.giftsCount}</strong></div>
+                <div className="rra-award-stat certs"><span>Certificates</span><strong>{awardStats.certificatesCount}</strong></div>
               </div>
               {awards.length === 0 ? (
                 <div className="stu-empty-phase"><p>No awards or certificates logged yet for {user.academyId}.</p></div>
@@ -645,15 +695,19 @@ export default function Dashboard() {
                     <p><strong>Branch:</strong> {user.branchName || 'Central'}</p>
                     <p><strong>Courses:</strong> {enrollments.length ? enrollments.map((e) => e.courseName).join(', ') : 'Assigned at Branch'}</p>
                     <p><strong>Mobile:</strong> {user.mobileNumber}</p>
+                    <p><strong>Blood Group:</strong> {student.bloodGroup || user.bloodGroup || '—'}</p>
                     {guardianName && <p><strong>Guardian:</strong> {guardianName}</p>}
                     <p><strong>Status:</strong> <span className={`stu-st st-${user.status}`}>{STATUS_LABELS[user.status] || user.status}</span></p>
                   </div>
-                  <div className="stu-qr-box" aria-label={`Verification code for ${user.academyId}`}>
-                    <svg viewBox="0 0 80 80" width="96" height="96">
-                      <rect width="80" height="80" rx="6" fill="#ffffff" />
-                      {qrCells.map((c, idx) => <rect key={idx} x={c.x} y={c.y} width="8" height="8" rx="1.2" fill="#182a54" />)}
-                    </svg>
-                    <small>{user.academyId}</small>
+                  <div className="stu-qr-box" aria-label={`QR Code for ${qrAcademyId}`}>
+                    {qrUrl ? (
+                      <img src={qrUrl} alt={`QR Code ${qrAcademyId}`} className="stu-qr-img" />
+                    ) : (
+                      <div className="stu-qr-img" style={{ display: 'grid', placeItems: 'center', fontSize: '0.72rem', color: '#475569' }}>
+                        Generating QR...
+                      </div>
+                    )}
+                    <small>{qrAcademyId}</small>
                   </div>
                 </div>
               </div>
@@ -668,6 +722,7 @@ export default function Dashboard() {
                   <div><span>Academy ID</span><strong>{user.academyId}</strong></div>
                   <div><span>Full Name</span><strong>{user.fullName}</strong></div>
                   <div><span>Mobile Number</span><strong>{user.mobileNumber}</strong></div>
+                  <div><span>Blood Group</span><strong>{student.bloodGroup || user.bloodGroup || '—'}</strong></div>
                   <div><span>Email</span><strong>{user.email || '—'}</strong></div>
                   <div><span>Branch</span><strong>{user.branchName || 'Central'}</strong></div>
                   <div><span>Status</span><strong>{STATUS_LABELS[user.status] || user.status}</strong></div>
@@ -679,9 +734,9 @@ export default function Dashboard() {
               <div className="stu-card">
                 <div className="stu-card-title"><Icon name="lock" size={16} /><span>Reset Password</span></div>
                 <form className="stu-pw-form" onSubmit={handlePasswordSubmit} noValidate>
-                  <label><span>Current Password</span><input type="password" value={pwForm.currentPassword} onChange={(e) => setPwForm((f) => ({ ...f, currentPassword: e.target.value }))} /></label>
-                  <label><span>New Password</span><input type="password" value={pwForm.newPassword} onChange={(e) => setPwForm((f) => ({ ...f, newPassword: e.target.value }))} /></label>
-                  <label><span>Confirm New Password</span><input type="password" value={pwForm.confirmPassword} onChange={(e) => setPwForm((f) => ({ ...f, confirmPassword: e.target.value }))} /></label>
+                  <label><span>Current Password</span><PasswordInput value={pwForm.currentPassword} onChange={(e) => setPwForm((f) => ({ ...f, currentPassword: e.target.value }))} /></label>
+                  <label><span>New Password</span><PasswordInput value={pwForm.newPassword} onChange={(e) => setPwForm((f) => ({ ...f, newPassword: e.target.value }))} /></label>
+                  <label><span>Confirm New Password</span><PasswordInput value={pwForm.confirmPassword} onChange={(e) => setPwForm((f) => ({ ...f, confirmPassword: e.target.value }))} /></label>
                   {pwState.error && <div className="stu-alert-err">{pwState.error}</div>}
                   {pwState.success && <div className="stu-alert-ok">{pwState.success}</div>}
                   <button type="submit" className="stu-btn-navy" disabled={pwState.loading}>{pwState.loading ? 'Updating...' : 'Update Password'}</button>

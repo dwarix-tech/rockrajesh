@@ -38,7 +38,8 @@ export function createApp(options = {}) {
       if (!origin) return cb(null, true);
       const cleanOrigin = normalizeOrigin(origin);
       const isVercelPreview = /^https:\/\/rockrajeshacademy(-[a-z0-9-]+)?\.vercel\.app$/i.test(cleanOrigin);
-      if (allowedOrigins.has('*') || allowedOrigins.has(cleanOrigin) || isVercelPreview) {
+      const isLocalDev = !env.isProd && /^https?:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/i.test(cleanOrigin);
+      if (allowedOrigins.has('*') || allowedOrigins.has(cleanOrigin) || isVercelPreview || isLocalDev) {
         return cb(null, true);
       }
       return cb(new Error('Origin not allowed by CORS'));
@@ -60,7 +61,7 @@ export function createApp(options = {}) {
   app.use('/api', createPublicRouter(pool));
   app.use('/api', createProgressCardRouter(pool));
   app.use('/api/auth', createAuthRouter(pool, upload, photoService));
-  app.use('/api/admin', createAdminRouter(pool));
+  app.use('/api/admin', createAdminRouter(pool, upload, photoService));
   app.use('/api/master', createMasterRouter(pool));
   app.use('/api/portal', createPortalRouter(pool));
   app.use('/api/enquiries', createEnquiriesRouter(pool));

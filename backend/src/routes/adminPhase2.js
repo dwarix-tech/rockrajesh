@@ -5,6 +5,7 @@ import { requireAuth, requireRole } from '../middleware/auth.js';
 import { generateAcademyId } from '../utils/academyId.js';
 import {
   checkDuplicates,
+  cleanBloodGroup,
   cleanOptionalDate,
   cleanOptionalText,
   findBranchById,
@@ -173,9 +174,10 @@ function matchesStudentSearchTokens(student, query) {
   });
 }
 
-export function createAdminPhase2Router(pool) {
+export function createAdminPhase2Router(pool, upload = null, photoService = null) {
   const router = Router();
   const guard = [requireAuth, requireRole('super_admin', 'branch_admin')];
+  const optionalPhotoUpload = upload ? upload.single('photo') : (_req, _res, next) => next();
 
   // ── Instant Student Search for Profile Inspector & Category Lists (RBAC branch-scoped) ──
   router.get('/students/search', ...guard, async (req, res, next) => {
@@ -196,7 +198,7 @@ export function createAdminPhase2Router(pool) {
 
       const stuRes = await pool.query(
         `SELECT u.id, u.academy_id, u.role, u.branch_id, u.full_name, u.mobile_number, u.email,
-                u.photo_url, u.status, u.created_at, b.name AS branch_name, b.base_code AS branch_code,
+                u.photo_url, u.blood_group, u.status, u.created_at, b.name AS branch_name, b.base_code AS branch_code,
                 sp.guardian_name
          FROM users u
          LEFT JOIN branches b ON b.id = u.branch_id
@@ -252,7 +254,7 @@ export function createAdminPhase2Router(pool) {
 
       const stuRes = await pool.query(
         `SELECT u.id, u.academy_id, u.role, u.branch_id, u.full_name, u.mobile_number, u.email,
-                u.photo_url, u.status, u.created_at, u.last_login_at,
+                u.photo_url, u.blood_group, u.status, u.created_at, u.last_login_at,
                 b.name AS branch_name, b.base_code AS branch_code,
                 sp.gender, sp.date_of_birth, sp.guardian_name, sp.guardian_rel,
                 sp.alt_mobile, sp.address, sp.joining_date
@@ -479,7 +481,8 @@ export function createAdminPhase2Router(pool) {
   });
 
   // ── MODULE 1: Direct Student Creation, Student Lookup & Re-Enrollment ──
-  router.post('/students/direct', ...guard, async (req, res, next) => {
+  router.post('/students/direct', ...guard, optionalPhotoUpload, async (req, res, next) => {
+    let uploaded = { photoUrl: null, photoPublicId: null };
     try {
       const body = req.body || {};
       const scopedBranchId = req.user.role === 'branch_admin' ? Number(req.user.branchId) : body.branch_id ?? body.branchId;
@@ -508,6 +511,14 @@ export function createAdminPhase2Router(pool) {
         return res.status(409).json({ error: Object.values(dupFields)[0], fields: dupFields });
       }
 
+      if (req.file?.buffer && photoService) {
+        uploaded = await photoService.uploadPhoto(req.file.buffer, {
+          role: 'student_parent',
+          branchName: branch.name,
+        });
+      }
+
+      const bloodGroup = cleanBloodGroup(body.blood_group ?? body.bloodGroup);
       const courses = normalizeCoursesInput(body.courses, body.course_name ?? body.courseName);
       const joiningDate = cleanOptionalDate(body.joining_date ?? body.joiningDate) || toIsoDate(new Date());
       const passwordHash = await bcrypt.hash(data.password, 12);
@@ -522,10 +533,21 @@ export function createAdminPhase2Router(pool) {
         const uRes = await client.query(
           `INSERT INTO users (
              academy_id, role, branch_id, full_name, mobile_number, email,
-             password_hash, status, created_by
-           ) VALUES ($1, 'student_parent', $2, $3, $4, $5, $6, 'active', $7)
-           RETURNING id, academy_id, role, branch_id, full_name, mobile_number, email, photo_url, status, created_at`,
-          [academyId, branch.id, data.fullName, data.mobileNumber, data.email, passwordHash, req.user.sub]
+             password_hash, photo_url, photo_public_id, blood_group, status, created_by
+           ) VALUES ($1, 'student_parent', $2, $3, $4, $5, $6, $7, $8, $9, 'active', $10)
+           RETURNING id, academy_id, role, branch_id, full_name, mobile_number, email, photo_url, photo_public_id, blood_group, status, created_at`,
+          [
+            academyId,
+            branch.id,
+            data.fullName,
+            data.mobileNumber,
+            data.email,
+            passwordHash,
+            uploaded.photoUrl,
+            uploaded.photoPublicId,
+            bloodGroup,
+            req.user.sub,
+          ]
         );
         const userRow = uRes.rows[0];
         userRow.branch_name = branch.name;
@@ -555,6 +577,9 @@ export function createAdminPhase2Router(pool) {
           joiningDate,
         });
 
+        const initialAdvanceRaw = body.initial_advance_paid ?? body.initialAdvancePaid;
+        const initialAdvancePaid = initialAdvanceRaw === true || initialAdvanceRaw === 'true' || initialAdvanceRaw === '1';
+
         const billing = await createOrUpdateFeePlanAndAdvance(client, {
           studentUserId: userRow.id,
           branchId: branch.id,
@@ -563,7 +588,7 @@ export function createAdminPhase2Router(pool) {
           customMonthlyFee: body.custom_monthly_fee ?? body.customMonthlyFee,
           siblingConcession: body.sibling_concession ?? body.siblingConcession ?? 0,
           concessionNotes: cleanOptionalText(body.concession_notes ?? body.concessionNotes),
-          initialAdvancePaid: body.initial_advance_paid ?? body.initialAdvancePaid ?? false,
+          initialAdvancePaid,
           paymentMethod: cleanOptionalText(body.payment_method ?? body.paymentMethod) || 'Cash',
           recordedBy: req.user.sub,
         });
@@ -586,6 +611,335 @@ export function createAdminPhase2Router(pool) {
       });
 
       return res.status(201).json(result);
+    } catch (err) {
+      if (photoService && uploaded.photoPublicId) {
+        await photoService.deletePhoto(uploaded.photoPublicId).catch(() => {});
+      }
+      const uniqueErr = mapUniqueError(err);
+      if (uniqueErr) return res.status(409).json(uniqueErr);
+      return next(err);
+    }
+  });
+
+  // Direct Master Entry (Super Admin only)
+  router.post('/masters/direct', requireAuth, requireRole('super_admin'), optionalPhotoUpload, async (req, res, next) => {
+    let uploaded = { photoUrl: null, photoPublicId: null };
+    try {
+      const body = req.body || {};
+      const { fields, data } = validateBaseRegistration(body, { requireBranch: true });
+      const specialization = cleanOptionalText(body.specialization);
+      if (!specialization) {
+        fields.specialization = 'Please select a specialization';
+      }
+      const salaryRaw = body.monthly_salary ?? body.monthlySalary;
+      const monthlySalary =
+        salaryRaw !== undefined && salaryRaw !== null && String(salaryRaw).trim() !== ''
+          ? Number(salaryRaw)
+          : null;
+      if (monthlySalary !== null && (!Number.isFinite(monthlySalary) || monthlySalary < 0)) {
+        fields.monthly_salary = 'Monthly salary must be a valid non-negative number';
+      }
+      if (Object.keys(fields).length > 0) {
+        return res.status(400).json({ error: Object.values(fields)[0], fields });
+      }
+
+      const branch = await findBranchById(pool, data.branchId);
+      if (!branch) {
+        return res.status(400).json({ error: 'Selected branch was not found' });
+      }
+
+      const dupFields = await checkDuplicates(pool, {
+        mobileNumber: data.mobileNumber,
+        email: data.email,
+      });
+      if (Object.keys(dupFields).length > 0) {
+        return res.status(409).json({ error: Object.values(dupFields)[0], fields: dupFields });
+      }
+
+      if (req.file?.buffer && photoService) {
+        uploaded = await photoService.uploadPhoto(req.file.buffer, {
+          role: 'master',
+          branchName: branch.name,
+        });
+      }
+
+      const bloodGroup = cleanBloodGroup(body.blood_group ?? body.bloodGroup);
+      const joiningDate = cleanOptionalDate(body.joining_date ?? body.joiningDate) || toIsoDate(new Date());
+      const passwordHash = await bcrypt.hash(data.password, 12);
+
+      const created = await withTransaction(pool, async (client) => {
+        const academyId = await generateAcademyId(client, {
+          branchId: branch.id,
+          baseCode: branch.base_code,
+          role: 'master',
+        });
+
+        const uRes = await client.query(
+          `INSERT INTO users (
+             academy_id, role, branch_id, full_name, mobile_number, email,
+             password_hash, photo_url, photo_public_id, blood_group, status, created_by
+           ) VALUES ($1, 'master', $2, $3, $4, $5, $6, $7, $8, $9, 'active', $10)
+           RETURNING id, academy_id, role, branch_id, full_name, mobile_number, email, photo_url, photo_public_id, blood_group, status, created_at`,
+          [
+            academyId,
+            branch.id,
+            data.fullName,
+            data.mobileNumber,
+            data.email,
+            passwordHash,
+            uploaded.photoUrl,
+            uploaded.photoPublicId,
+            bloodGroup,
+            req.user.sub,
+          ]
+        );
+        const userRow = uRes.rows[0];
+        userRow.branch_name = branch.name;
+        userRow.branch_code = branch.base_code;
+
+        const mpRes = await client.query(
+          `INSERT INTO master_profiles (user_id, specialization, monthly_salary, joining_date)
+           VALUES ($1, $2, $3, $4)
+           RETURNING specialization, monthly_salary, joining_date`,
+          [userRow.id, specialization, monthlySalary, joiningDate]
+        );
+
+        return {
+          user: serializeUser(userRow, mpRes.rows[0]),
+          masterProfile: mpRes.rows[0],
+        };
+      });
+
+      return res.status(201).json(created);
+    } catch (err) {
+      if (photoService && uploaded.photoPublicId) {
+        await photoService.deletePhoto(uploaded.photoPublicId).catch(() => {});
+      }
+      const uniqueErr = mapUniqueError(err);
+      if (uniqueErr) return res.status(409).json(uniqueErr);
+      return next(err);
+    }
+  });
+
+  // Full Student Profile Edit (Super Admin only)
+  router.put('/students/:id', requireAuth, requireRole('super_admin'), async (req, res, next) => {
+    try {
+      const studentId = Number(req.params.id);
+      if (!Number.isInteger(studentId) || studentId <= 0) {
+        return res.status(400).json({ error: 'Invalid student id' });
+      }
+
+      const existingRes = await pool.query(
+        `SELECT * FROM users WHERE id = $1 AND role = 'student_parent' LIMIT 1`,
+        [studentId]
+      );
+      if (existingRes.rowCount === 0) {
+        return res.status(404).json({ error: 'Student not found' });
+      }
+      const existing = existingRes.rows[0];
+      const body = req.body || {};
+
+      const fullName = String(body.full_name ?? body.fullName ?? existing.full_name).trim();
+      const mobileNumber = String(body.mobile_number ?? body.mobileNumber ?? existing.mobile_number).trim();
+      const emailRaw = body.email !== undefined ? String(body.email || '').trim().toLowerCase() : existing.email;
+      const email = emailRaw || null;
+      const branchId = body.branch_id ?? body.branchId ?? existing.branch_id;
+      const status = ['active', 'inactive', 'pending_approval'].includes(body.status) ? body.status : existing.status;
+      const newPassword = String(body.password ?? '');
+      const altMobile = cleanOptionalText(body.alt_mobile ?? body.altMobile);
+
+      const fields = {};
+      if (!fullName || fullName.length < 2) fields.full_name = 'Full name is required';
+      if (!MOBILE_RE.test(mobileNumber)) fields.mobile_number = 'Enter a valid 10-digit mobile number';
+      if (email && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) fields.email = 'Enter a valid email address';
+      if (altMobile && !MOBILE_RE.test(altMobile)) fields.alt_mobile = 'Alternate mobile must be a valid 10-digit number';
+      if (newPassword && newPassword.length < 6) fields.password = 'New password must be at least 6 characters';
+      if (!branchId || !Number.isInteger(Number(branchId))) fields.branch_id = 'Select a valid branch';
+      if (Object.keys(fields).length > 0) {
+        return res.status(400).json({ error: Object.values(fields)[0], fields });
+      }
+
+      const branch = await findBranchById(pool, Number(branchId));
+      if (!branch) {
+        return res.status(400).json({ error: 'Selected branch was not found' });
+      }
+
+      const dupFields = await checkDuplicates(pool, {
+        mobileNumber,
+        email,
+        excludeUserId: studentId,
+      });
+      if (Object.keys(dupFields).length > 0) {
+        return res.status(409).json({ error: Object.values(dupFields)[0], fields: dupFields });
+      }
+
+      const passwordHash = newPassword ? await bcrypt.hash(newPassword, 12) : existing.password_hash;
+      const joiningDate = cleanOptionalDate(body.joining_date ?? body.joiningDate);
+      const dob = cleanOptionalDate(body.date_of_birth ?? body.dateOfBirth);
+      const gender = cleanOptionalText(body.gender);
+      const guardianName = cleanOptionalText(body.guardian_name ?? body.guardianName);
+      const guardianRel = cleanOptionalText(body.guardian_rel ?? body.guardianRel);
+      const address = cleanOptionalText(body.address);
+      const bloodGroup =
+        body.blood_group !== undefined || body.bloodGroup !== undefined
+          ? cleanBloodGroup(body.blood_group ?? body.bloodGroup)
+          : existing.blood_group;
+      const hasCoursesInput = body.courses !== undefined || body.course_name !== undefined || body.courseName !== undefined;
+      const courses = hasCoursesInput ? normalizeCoursesInput(body.courses, body.course_name ?? body.courseName) : null;
+
+      const ALLOWED_AWARD_CATS = new Set(['competition', 'first_prize', 'medal', 'shawl', 'memento', 'certificate']);
+      const rawAwards = Array.isArray(body.newAwards ?? body.awards) ? (body.newAwards ?? body.awards) : [];
+      const newAwards = [];
+      for (const item of rawAwards) {
+        if (!item || typeof item !== 'object') continue;
+        const title = String(item.title || '').trim();
+        const eventName = cleanOptionalText(item.eventName ?? item.event_name);
+        const notes = cleanOptionalText(item.notes);
+        if (!title && !eventName && !notes) continue;
+        if (!title) {
+          return res.status(400).json({ error: 'Award title is required for each added award' });
+        }
+        newAwards.push({
+          title,
+          category: ALLOWED_AWARD_CATS.has(item.category) ? item.category : 'certificate',
+          eventName,
+          awardDate: cleanOptionalDate(item.awardDate ?? item.award_date),
+          notes,
+        });
+      }
+
+      const updated = await withTransaction(pool, async (client) => {
+        const uRes = await client.query(
+          `UPDATE users
+           SET full_name = $1, mobile_number = $2, email = $3, branch_id = $4,
+               status = $5, password_hash = $6, blood_group = $7, updated_at = NOW()
+           WHERE id = $8
+           RETURNING id, academy_id, role, branch_id, full_name, mobile_number, email, photo_url, blood_group, status, created_at`,
+          [fullName, mobileNumber, email, branch.id, status, passwordHash, bloodGroup, studentId]
+        );
+        const userRow = uRes.rows[0];
+        userRow.branch_name = branch.name;
+        userRow.branch_code = branch.base_code;
+
+        const spExist = await client.query(`SELECT user_id FROM student_profiles WHERE user_id = $1 LIMIT 1`, [studentId]);
+        if (spExist.rowCount === 0) {
+          await client.query(
+            `INSERT INTO student_profiles (
+               user_id, student_name, gender, date_of_birth, guardian_name, guardian_rel, alt_mobile, address, joining_date
+             ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)`,
+            [studentId, fullName, gender, dob, guardianName, guardianRel, altMobile, address, joiningDate]
+          );
+        } else {
+          await client.query(
+            `UPDATE student_profiles
+             SET student_name = $1, gender = $2, date_of_birth = $3, guardian_name = $4,
+                 guardian_rel = $5, alt_mobile = $6, address = $7,
+                 joining_date = COALESCE($8, joining_date)
+             WHERE user_id = $9`,
+            [fullName, gender, dob, guardianName, guardianRel, altMobile, address, joiningDate, studentId]
+          );
+        }
+
+        let enrollments = [];
+        if (courses !== null) {
+          if (courses.length > 0) {
+            await client.query(
+              `UPDATE student_enrollments
+               SET status = 'dropped'
+               WHERE student_user_id = $1 AND NOT (course_name = ANY($2::text[]))`,
+              [studentId, courses]
+            );
+            enrollments = await applyStudentEnrollmentSetup(client, {
+              studentUserId: studentId,
+              branchId: branch.id,
+              courses,
+              joiningDate: joiningDate || toIsoDate(new Date()),
+            });
+          } else {
+            await client.query(`UPDATE student_enrollments SET status = 'dropped' WHERE student_user_id = $1`, [studentId]);
+          }
+        }
+
+        const feeMonthlyRaw = body.monthly_amount ?? body.monthlyAmount ?? body.custom_monthly_fee ?? body.customMonthlyFee;
+        const feeConcessionRaw = body.sibling_concession ?? body.siblingConcession;
+        const feeCycleRaw = body.cycle_day ?? body.cycleDay;
+        const feeNotes = cleanOptionalText(body.concession_notes ?? body.concessionNotes);
+        if (feeMonthlyRaw !== undefined || feeConcessionRaw !== undefined || feeCycleRaw !== undefined || feeNotes !== null) {
+          const fpRes = await client.query(`SELECT * FROM fee_plans WHERE student_user_id = $1 LIMIT 1`, [studentId]);
+          if (fpRes.rowCount > 0) {
+            const cur = fpRes.rows[0];
+            const nextMonthly =
+              feeMonthlyRaw !== undefined && String(feeMonthlyRaw).trim() !== ''
+                ? Number(feeMonthlyRaw)
+                : Number(cur.monthly_amount);
+            const nextConcession =
+              feeConcessionRaw !== undefined && String(feeConcessionRaw).trim() !== ''
+                ? Number(feeConcessionRaw)
+                : Number(cur.sibling_concession);
+            const nextCycle =
+              feeCycleRaw !== undefined && String(feeCycleRaw).trim() !== ''
+                ? Math.min(28, Math.max(1, Math.round(Number(feeCycleRaw))))
+                : cur.cycle_day;
+            await client.query(
+              `UPDATE fee_plans
+               SET branch_id = $1, monthly_amount = $2, sibling_concession = $3,
+                   cycle_day = $4, concession_notes = $5, updated_at = NOW()
+               WHERE student_user_id = $6`,
+              [branch.id, nextMonthly, nextConcession, nextCycle, feeNotes, studentId]
+            );
+          } else if (feeMonthlyRaw !== undefined && String(feeMonthlyRaw).trim() !== '') {
+            await createOrUpdateFeePlanAndAdvance(client, {
+              studentUserId: studentId,
+              branchId: branch.id,
+              branchCode: branch.base_code,
+              joiningDate: joiningDate || toIsoDate(new Date()),
+              customMonthlyFee: feeMonthlyRaw,
+              siblingConcession: feeConcessionRaw ?? 0,
+              concessionNotes: feeNotes,
+              initialAdvancePaid: false,
+              recordedBy: req.user.sub,
+            });
+            if (feeCycleRaw !== undefined && String(feeCycleRaw).trim() !== '') {
+              const explicitCycle = Math.min(28, Math.max(1, Math.round(Number(feeCycleRaw))));
+              await client.query(
+                `UPDATE fee_plans SET cycle_day = $1, updated_at = NOW() WHERE student_user_id = $2`,
+                [explicitCycle, studentId]
+              );
+            }
+          }
+        }
+
+        for (const aw of newAwards) {
+          await client.query(
+            `INSERT INTO student_awards (student_user_id, title, category, event_name, award_date, notes, recorded_by)
+             VALUES ($1, $2, $3, $4, $5, $6, $7)`,
+            [studentId, aw.title, aw.category, aw.eventName, aw.awardDate, aw.notes, req.user.sub]
+          );
+        }
+
+        const awardsRes = await client.query(
+          `SELECT id, title, category, event_name, award_date, notes, created_at
+           FROM student_awards
+           WHERE student_user_id = $1
+           ORDER BY award_date DESC NULLS LAST, id DESC`,
+          [studentId]
+        );
+
+        return {
+          user: serializeUser(userRow),
+          enrollments,
+          awards: awardsRes.rows.map((a) => ({
+            id: a.id,
+            title: a.title,
+            category: a.category,
+            eventName: a.event_name,
+            awardDate: a.award_date,
+            notes: a.notes,
+          })),
+        };
+      });
+
+      return res.json(updated);
     } catch (err) {
       const uniqueErr = mapUniqueError(err);
       if (uniqueErr) return res.status(409).json(uniqueErr);
@@ -753,7 +1107,7 @@ export function createAdminPhase2Router(pool) {
 
       const stuRes = await pool.query(
         `SELECT u.id, u.academy_id, u.role, u.branch_id, u.full_name, u.mobile_number, u.email,
-                u.photo_url, u.status, u.created_at, b.name AS branch_name, b.base_code AS branch_code,
+                u.photo_url, u.blood_group, u.status, u.created_at, b.name AS branch_name, b.base_code AS branch_code,
                 sp.guardian_name, sp.joining_date,
                 fp.monthly_amount, fp.sibling_concession, fp.cycle_day
          FROM users u
@@ -962,8 +1316,15 @@ export function createAdminPhase2Router(pool) {
       const summary = {
         advanceTotal: invoices.filter((i) => i.status === 'advance').reduce((s, i) => s + i.amountPaid, 0),
         advanceCount: invoices.filter((i) => i.status === 'advance').length,
-        paidTotal: invoices.filter((i) => i.status === 'paid').reduce((s, i) => s + i.amountPaid, 0),
+        paidTotal: invoices
+          .filter((i) => i.status === 'paid' || i.status === 'partial')
+          .reduce((s, i) => s + i.amountPaid, 0),
         paidCount: invoices.filter((i) => i.status === 'paid').length,
+        partialTotal: invoices.filter((i) => i.status === 'partial').reduce((s, i) => s + i.amountPaid, 0),
+        partialDueTotal: invoices
+          .filter((i) => i.status === 'partial')
+          .reduce((s, i) => s + Math.max(0, i.amountDue - i.amountPaid), 0),
+        partialCount: invoices.filter((i) => i.status === 'partial').length,
         pendingTotal: invoices
           .filter((i) => i.status === 'pending' || i.status === 'partial')
           .reduce((s, i) => s + Math.max(0, i.amountDue - i.amountPaid), 0),
@@ -986,6 +1347,7 @@ export function createAdminPhase2Router(pool) {
           paidAt: p.paid_at,
           periodLabel: p.period_label,
           bucket: p.bucket,
+          notes: p.notes || null,
         })),
       });
     } catch (err) {
@@ -1036,6 +1398,91 @@ export function createAdminPhase2Router(pool) {
         [studentUserId, stu.branch_id, dueDate, label, amount, bucket, cleanOptionalText(body.notes)]
       );
       return res.status(201).json({ invoice: ins.rows[0] });
+    } catch (err) {
+      return next(err);
+    }
+  });
+
+  // One-step direct offline fee recording (Cash / PhonePe / UPI — Full, Advance, or Half/Partial)
+  router.post('/fees/record-offline', ...guard, async (req, res, next) => {
+    try {
+      const body = req.body || {};
+      const studentUserId = Number(body.studentUserId ?? body.student_user_id);
+      const bucket = ['monthly', 'advance', 'uniform', 'extra'].includes(body.bucket)
+        ? body.bucket
+        : 'monthly';
+      const amountPaid = Number(body.amountPaid ?? body.amount_paid);
+      const rawTotal = body.totalAmount ?? body.total_amount ?? body.amountDue ?? body.amount_due;
+      const totalAmount =
+        rawTotal !== undefined && rawTotal !== null && String(rawTotal).trim() !== ''
+          ? Number(rawTotal)
+          : amountPaid;
+      const paymentMethod = cleanOptionalText(body.paymentMethod ?? body.payment_method) || 'Cash';
+      const notes = cleanOptionalText(body.notes);
+      const cycleDate = cleanOptionalDate(body.billingCycleDate ?? body.billing_cycle_date) || toIsoDate(new Date());
+      const periodLabel =
+        cleanOptionalText(body.periodLabel ?? body.period_label) || formatPeriodLabel(cycleDate);
+
+      if (!Number.isInteger(studentUserId) || studentUserId <= 0 || !Number.isFinite(amountPaid) || amountPaid <= 0) {
+        return res.status(400).json({ error: 'Valid student and positive payment amount are required' });
+      }
+      if (!Number.isFinite(totalAmount) || totalAmount < amountPaid) {
+        return res.status(400).json({ error: 'Total fee amount must be greater than or equal to amount paid' });
+      }
+
+      const stuRes = await pool.query(
+        `SELECT id, branch_id, academy_id, full_name, mobile_number
+         FROM users WHERE id = $1 AND role = 'student_parent' LIMIT 1`,
+        [studentUserId]
+      );
+      const stu = stuRes.rows[0];
+      if (!stu) return res.status(404).json({ error: 'Student not found' });
+      if (req.user.role === 'branch_admin' && Number(stu.branch_id) !== Number(req.user.branchId)) {
+        return res.status(403).json({ error: 'Cannot record fees for another branch' });
+      }
+
+      const status =
+        amountPaid >= totalAmount
+          ? bucket === 'advance'
+            ? 'advance'
+            : 'paid'
+          : 'partial';
+      const remainingBalance = Math.max(0, totalAmount - amountPaid);
+
+      const out = await withTransaction(pool, async (client) => {
+        const invIns = await client.query(
+          `INSERT INTO fee_invoices (
+             student_user_id, branch_id, billing_cycle_date, period_label,
+             amount_due, amount_paid, bucket, status, due_date, notes
+           ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $3, $9)
+           RETURNING *`,
+          [studentUserId, stu.branch_id, cycleDate, periodLabel, totalAmount, amountPaid, bucket, status, notes]
+        );
+        const invoice = invIns.rows[0];
+        const receiptNumber = makeReceiptNumber();
+        const payIns = await client.query(
+          `INSERT INTO fee_payments (
+             invoice_id, student_user_id, amount_paid, payment_method, receipt_number, recorded_by, notes
+           ) VALUES ($1, $2, $3, $4, $5, $6, $7)
+           RETURNING *`,
+          [invoice.id, studentUserId, amountPaid, paymentMethod, receiptNumber, req.user.sub, notes]
+        );
+        return { invoice, payment: payIns.rows[0] };
+      });
+
+      const whatsappUrl = buildWhatsAppLink(
+        stu.mobile_number,
+        paymentReceiptMessage({
+          fullName: stu.full_name,
+          academyId: stu.academy_id,
+          periodLabel,
+          amountPaid,
+          receiptNumber: out.payment.receipt_number,
+          remainingBalance,
+        })
+      );
+
+      return res.status(201).json({ ...out, remainingBalance, whatsappUrl });
     } catch (err) {
       return next(err);
     }
@@ -1099,6 +1546,7 @@ export function createAdminPhase2Router(pool) {
         return { invoice: updInv.rows[0], payment: payRes.rows[0] };
       });
 
+      const remainingBalance = Math.max(0, Number(inv.amount_due) - nextPaidTotal);
       const whatsappUrl = buildWhatsAppLink(
         inv.mobile_number,
         paymentReceiptMessage({
@@ -1107,10 +1555,11 @@ export function createAdminPhase2Router(pool) {
           periodLabel: inv.period_label,
           amountPaid: paidAmount,
           receiptNumber: out.payment.receipt_number,
+          remainingBalance,
         })
       );
 
-      return res.json({ ...out, whatsappUrl });
+      return res.json({ ...out, remainingBalance, whatsappUrl });
     } catch (err) {
       return next(err);
     }
@@ -1309,6 +1758,7 @@ export function createAdminPhase2Router(pool) {
       const where = clauses.length ? `WHERE ${clauses.join(' AND ')}` : '';
       const attRes = await pool.query(
         `SELECT sa.id, sa.batch_id, sa.student_user_id, sa.attendance_date, sa.status, sa.notes,
+                COALESCE(sa.marked_at, sa.created_at) AS marked_at,
                 u.academy_id, u.full_name AS student_name, u.mobile_number,
                 bt.branch_id, bt.name AS batch_name, bt.course_name,
                 b.name AS branch_name, m.full_name AS marked_by_name
@@ -1345,6 +1795,7 @@ export function createAdminPhase2Router(pool) {
           academyId: r.academy_id,
           studentName: r.student_name,
           attendanceDate: r.attendance_date,
+          markedAt: r.marked_at,
           status: r.status,
           notes: r.notes,
           markedByName: r.marked_by_name,
@@ -1444,36 +1895,124 @@ export function createAdminPhase2Router(pool) {
     }
   });
 
-  // ── MODULE 4: Master Salary Update, Choreography Progress, Evaluations & Awards ──
+  // ── MODULE 4: Master Full Profile & Salary Update, Choreography Progress, Evaluations & Awards ──
   router.patch('/masters/:id', requireAuth, requireRole('super_admin'), async (req, res, next) => {
     try {
       const masterId = Number(req.params.id);
-      const monthlySalary = req.body?.monthlySalary ?? req.body?.monthly_salary;
-      const specialization = cleanOptionalText(req.body?.specialization);
+      if (!Number.isInteger(masterId) || masterId <= 0) {
+        return res.status(400).json({ error: 'Invalid master id' });
+      }
+      const b = req.body || {};
 
-      const uRes = await pool.query(`SELECT id, role FROM users WHERE id = $1 LIMIT 1`, [masterId]);
-      if (uRes.rowCount === 0 || uRes.rows[0].role !== 'master') {
+      const uRes = await pool.query(`SELECT * FROM users WHERE id = $1 AND role = 'master' LIMIT 1`, [masterId]);
+      if (uRes.rowCount === 0) {
         return res.status(404).json({ error: 'Master account not found' });
       }
+      const existingUser = uRes.rows[0];
 
-      const existing = await pool.query('SELECT user_id FROM master_profiles WHERE user_id = $1', [masterId]);
-      if (existing.rowCount === 0) {
-        await pool.query(
-          `INSERT INTO master_profiles (user_id, specialization, monthly_salary) VALUES ($1, $2, $3)`,
-          [masterId, specialization, monthlySalary != null && monthlySalary !== '' ? Number(monthlySalary) : null]
-        );
-      } else {
-        await pool.query(
-          `UPDATE master_profiles
-           SET specialization = COALESCE($1, specialization),
-               monthly_salary = COALESCE($2, monthly_salary)
-           WHERE user_id = $3`,
-          [specialization, monthlySalary != null && monthlySalary !== '' ? Number(monthlySalary) : null, masterId]
-        );
+      const fullName = String(b.fullName ?? b.full_name ?? existingUser.full_name).trim();
+      const mobileNumber = String(b.mobileNumber ?? b.mobile_number ?? existingUser.mobile_number).trim();
+      const emailRaw =
+        b.email !== undefined ? String(b.email || '').trim().toLowerCase() : existingUser.email;
+      const email = emailRaw || null;
+      const branchId = b.branchId ?? b.branch_id ?? existingUser.branch_id;
+      const status = ['active', 'inactive', 'pending_approval'].includes(b.status) ? b.status : existingUser.status;
+      const newPassword = String(b.password ?? '');
+
+      const fields = {};
+      if (!fullName || fullName.length < 2) fields.full_name = 'Full name is required';
+      if (!MOBILE_RE.test(mobileNumber)) fields.mobile_number = 'Enter a valid 10-digit mobile number';
+      if (email && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) fields.email = 'Enter a valid email address';
+      if (newPassword && newPassword.length < 6) fields.password = 'New password must be at least 6 characters';
+      if (!branchId || !Number.isInteger(Number(branchId))) fields.branch_id = 'Select a valid branch';
+      if (Object.keys(fields).length > 0) {
+        return res.status(400).json({ error: Object.values(fields)[0], fields });
       }
-      const profRes = await pool.query('SELECT * FROM master_profiles WHERE user_id = $1', [masterId]);
-      return res.json({ masterProfile: profRes.rows[0] });
+
+      const branch = await findBranchById(pool, Number(branchId));
+      if (!branch) {
+        return res.status(400).json({ error: 'Selected branch was not found' });
+      }
+
+      const dupFields = await checkDuplicates(pool, {
+        mobileNumber,
+        email,
+        excludeUserId: masterId,
+      });
+      if (Object.keys(dupFields).length > 0) {
+        return res.status(409).json({ error: Object.values(dupFields)[0], fields: dupFields });
+      }
+
+      const monthlySalaryRaw = b.monthlySalary ?? b.monthly_salary;
+      const hasSalary = monthlySalaryRaw !== undefined;
+      const monthlySalary =
+        hasSalary && monthlySalaryRaw !== null && String(monthlySalaryRaw).trim() !== ''
+          ? Number(monthlySalaryRaw)
+          : null;
+      if (hasSalary && monthlySalary !== null && (!Number.isFinite(monthlySalary) || monthlySalary < 0)) {
+        return res.status(400).json({ error: 'Monthly salary must be a valid non-negative number' });
+      }
+
+      const specialization =
+        b.specialization !== undefined ? cleanOptionalText(b.specialization) : undefined;
+      const joiningDate =
+        b.joiningDate !== undefined || b.joining_date !== undefined
+          ? cleanOptionalDate(b.joiningDate ?? b.joining_date)
+          : undefined;
+      const bloodGroup =
+        b.blood_group !== undefined || b.bloodGroup !== undefined
+          ? cleanBloodGroup(b.blood_group ?? b.bloodGroup)
+          : existingUser.blood_group;
+      const passwordHash = newPassword ? await bcrypt.hash(newPassword, 12) : existingUser.password_hash;
+
+      const out = await withTransaction(pool, async (client) => {
+        const updUser = await client.query(
+          `UPDATE users
+           SET full_name = $1, mobile_number = $2, email = $3, branch_id = $4,
+               status = $5, password_hash = $6, blood_group = $7, updated_at = NOW()
+           WHERE id = $8
+           RETURNING id, academy_id, role, branch_id, full_name, mobile_number, email, photo_url, blood_group, status, created_at`,
+          [fullName, mobileNumber, email, branch.id, status, passwordHash, bloodGroup, masterId]
+        );
+        const userRow = updUser.rows[0];
+        userRow.branch_name = branch.name;
+        userRow.branch_code = branch.base_code;
+
+        const existingProf = await client.query('SELECT * FROM master_profiles WHERE user_id = $1 LIMIT 1', [masterId]);
+        if (existingProf.rowCount === 0) {
+          await client.query(
+            `INSERT INTO master_profiles (user_id, specialization, monthly_salary, joining_date)
+             VALUES ($1, $2, $3, $4)`,
+            [masterId, specialization ?? null, monthlySalary ?? null, joiningDate ?? null]
+          );
+        } else {
+          const cur = existingProf.rows[0];
+          await client.query(
+            `UPDATE master_profiles
+             SET specialization = $1,
+                 monthly_salary = $2,
+                 joining_date = $3
+             WHERE user_id = $4`,
+            [
+              specialization !== undefined ? specialization : cur.specialization,
+              hasSalary ? monthlySalary : cur.monthly_salary,
+              joiningDate !== undefined ? joiningDate : cur.joining_date,
+              masterId,
+            ]
+          );
+        }
+
+        const profRes = await client.query('SELECT * FROM master_profiles WHERE user_id = $1', [masterId]);
+        return {
+          user: serializeUser(userRow, profRes.rows[0]),
+          masterProfile: profRes.rows[0],
+        };
+      });
+
+      return res.json(out);
     } catch (err) {
+      const uniqueErr = mapUniqueError(err);
+      if (uniqueErr) return res.status(409).json(uniqueErr);
       return next(err);
     }
   });
@@ -1510,13 +2049,14 @@ export function createAdminPhase2Router(pool) {
       const clamp10 = (v) => Math.min(10, Math.max(1, Math.round(Number(v) || 8)));
       const ins = await pool.query(
         `INSERT INTO student_evaluations (
-           student_user_id, branch_id, stage_presence, discipline, expressions,
+           student_user_id, branch_id, course_name, stage_presence, discipline, expressions,
            confidence, uniform_compliance, deductions, notes, evaluated_by
-         ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)
+         ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11)
          RETURNING *`,
         [
           studentUserId,
           stuRes.rows[0].branch_id,
+          cleanOptionalText(b.courseName ?? b.course_name),
           clamp10(b.stagePresence ?? b.stage_presence),
           clamp10(b.discipline),
           clamp10(b.expressions),
@@ -1625,7 +2165,10 @@ export function createAdminPhase2Router(pool) {
         const clearedPeriods = invRes.rows
           .filter((i) => i.status === 'paid' || i.status === 'advance')
           .map((i) => i.period_label);
-        const pendingPeriods = pending.map((i) => i.period_label);
+        const pendingPeriods = pending.map((i) => {
+          const bal = Math.max(0, Number(i.amount_due) - Number(i.amount_paid || 0));
+          return i.status === 'partial' ? `${i.period_label} (Half/Bal Rs.${bal})` : i.period_label;
+        });
         const totalDue = pending.reduce((sum, i) => sum + Math.max(0, Number(i.amount_due) - Number(i.amount_paid || 0)), 0);
 
         const text = feeReminderMessage({

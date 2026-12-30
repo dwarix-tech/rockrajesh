@@ -38,10 +38,14 @@ export function feeReminderMessage({ fullName, academyId, clearedPeriods = [], p
   );
 }
 
-export function paymentReceiptMessage({ fullName, academyId, periodLabel, amountPaid, receiptNumber }) {
+export function paymentReceiptMessage({ fullName, academyId, periodLabel, amountPaid, receiptNumber, remainingBalance = 0 }) {
+  const statusNote =
+    Number(remainingBalance) > 0
+      ? `Status: PARTIAL (Remaining Balance: Rs.${remainingBalance}).`
+      : 'Status: CLEARED.';
   return (
     `Rock Rajesh Academy Fee Receipt: Received Rs.${amountPaid} from ${fullName} (${academyId}) ` +
-    `for ${periodLabel}. Receipt No: ${receiptNumber}. Status: CLEARED. Thank you!`
+    `for ${periodLabel}. Receipt No: ${receiptNumber}. ${statusNote} Thank you!`
   );
 }
 

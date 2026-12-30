@@ -1,9 +1,11 @@
 import { useEffect, useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
 import { branches as fallbackBranches } from '../data/siteData.js';
+import { BLOOD_GROUP_OPTIONS, SPECIALIZATION_GROUPS } from '../data/specializations.js';
 import { apiFetch } from '../api/client.js';
 import { usePageTitle } from '../hooks.js';
 import Icon from '../components/Icon.jsx';
+import PasswordInput from '../components/PasswordInput.jsx';
 
 const emptyForm = {
   branch_id: '',
@@ -20,26 +22,8 @@ const emptyForm = {
   address: '',
   joining_date: '',
   specialization: '',
+  blood_group: '',
 };
-
-const SPECIALIZATION_GROUPS = [
-  {
-    group: 'Dance Programs',
-    options: ['Dance', 'Bharatanatyam', 'Kuchipudi', 'Folk Dance', 'Western Dance', 'Kolahalam'],
-  },
-  {
-    group: 'Music & Vocal',
-    options: ['Music', 'Classical Vocal', 'Keyboard & Rhythm', 'Light & Film Music'],
-  },
-  {
-    group: 'Acting & Stage',
-    options: ['Acting', 'Stage & Film Acting', 'Camera & Film Acting', 'Kids Creative Drama', 'Voice & Expression'],
-  },
-  {
-    group: 'Martial Arts',
-    options: ['Shotokan Karate'],
-  },
-];
 
 const FALLBACK_BRANCH_OPTIONS = fallbackBranches.map((b, idx) => ({
   id: idx + 1,
@@ -144,6 +128,7 @@ export default function Register() {
       payload.append('mobile_number', form.mobile_number.trim());
       payload.append('password', form.password);
       if (form.email.trim()) payload.append('email', form.email.trim());
+      if (form.blood_group) payload.append('blood_group', form.blood_group);
       if (form.joining_date) payload.append('joining_date', form.joining_date);
 
       if (regType === 'student') {
@@ -306,11 +291,19 @@ export default function Register() {
                 <Field id="email" error={errors.email} label="Email (optional)">
                   <input id="email" type="email" value={form.email} onChange={set('email')} placeholder="name@example.com" />
                 </Field>
+                <Field id="blood_group" error={errors.blood_group} label="Blood Group">
+                  <select id="blood_group" value={form.blood_group} onChange={set('blood_group')}>
+                    <option value="">Select blood group</option>
+                    {BLOOD_GROUP_OPTIONS.map((bg) => (
+                      <option key={bg} value={bg}>{bg}</option>
+                    ))}
+                  </select>
+                </Field>
                 <Field id="password" error={errors.password} label="Create Password *">
-                  <input id="password" type="password" value={form.password} onChange={set('password')} placeholder="Minimum 6 characters" />
+                  <PasswordInput id="password" value={form.password} onChange={set('password')} placeholder="Minimum 6 characters" />
                 </Field>
                 <Field id="confirmPassword" error={errors.confirmPassword} label="Confirm Password *">
-                  <input id="confirmPassword" type="password" value={form.confirmPassword} onChange={set('confirmPassword')} placeholder="Re-enter password" />
+                  <PasswordInput id="confirmPassword" value={form.confirmPassword} onChange={set('confirmPassword')} placeholder="Re-enter password" />
                 </Field>
               </div>
 
@@ -368,12 +361,16 @@ export default function Register() {
                   <h3 className="form-h">Instructor Profile Details (Optional)</h3>
                   <div className="field-grid">
                     <Field id="specialization" error={errors.specialization} label="Specialization">
-                      <input
-                        id="specialization"
-                        value={form.specialization}
-                        onChange={set('specialization')}
-                        placeholder="e.g. Kuchipudi, Western Dance, Vocal, Karate"
-                      />
+                      <select id="specialization" value={form.specialization} onChange={set('specialization')}>
+                        <option value="">Select specialization</option>
+                        {SPECIALIZATION_GROUPS.map((grp) => (
+                          <optgroup key={grp.group} label={grp.group}>
+                            {grp.options.map((opt) => (
+                              <option key={opt} value={opt}>{opt}</option>
+                            ))}
+                          </optgroup>
+                        ))}
+                      </select>
                     </Field>
                     <Field id="joining_date" error={errors.joining_date} label="Joining Date">
                       <input id="joining_date" type="date" value={form.joining_date} onChange={set('joining_date')} />

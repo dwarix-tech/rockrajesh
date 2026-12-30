@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import QRCode from 'qrcode';
 import Icon from './Icon.jsx';
+import { summarizeAwards } from '../utils/awardsSummary.js';
 
 function formatInspectorDate(iso) {
   if (!iso) return '—';
@@ -39,6 +40,7 @@ export default function StudentProfileInspector({
   onMarkReceived,
   onBranchSelect,
   onGenerateProgressCard,
+  onEditStudent,
 }) {
   const [qrUrl, setQrUrl] = useState('');
 
@@ -101,7 +103,8 @@ export default function StudentProfileInspector({
   const latestEval = data.evaluations?.latest || null;
   const invoices = data.fees?.invoices || [];
   const awards = data.awards || [];
-  const awardsSummary = data.awardsSummary || { totalCount: 0, giftsCount: 0 };
+  const awardStats = summarizeAwards(awards);
+  const awardsSummary = data.awardsSummary || { totalCount: awardStats.totalCount, giftsCount: awardStats.giftsCount };
 
   const statusMeta =
     profile.status === 'active'
@@ -147,8 +150,8 @@ export default function StudentProfileInspector({
             <button type="button" className="spi-btn-outline" onClick={onClear}>
               Clear Selection
             </button>
-            {onEditProfile && (
-              <button type="button" className="spi-btn-outline" onClick={() => onEditProfile(data)}>
+            {(onEditStudent || onEditProfile) && (
+              <button type="button" className="spi-btn-outline" onClick={() => (onEditStudent || onEditProfile)(data)}>
                 Edit Profile
               </button>
             )}
@@ -209,14 +212,15 @@ export default function StudentProfileInspector({
                     {profile.guardianRel ? ` (${profile.guardianRel})` : ''}
                   </strong>
                 </div>
-                <div>
-                  <span>Contact Number</span>
-                  <strong>
-                    : {profile.mobileNumber}
-                    {profile.altMobile ? ` / ${profile.altMobile}` : ''}
-                  </strong>
-                </div>
-                <div><span>Address</span><strong>: {profile.address || 'Not provided'}</strong></div>
+                  <div>
+                    <span>Contact Number</span>
+                    <strong>
+                      : {profile.mobileNumber}
+                      {profile.altMobile ? ` / ${profile.altMobile}` : ''}
+                    </strong>
+                  </div>
+                  <div><span>Blood Group</span><strong>: {profile.bloodGroup || 'Not specified'}</strong></div>
+                  <div><span>Address</span><strong>: {profile.address || 'Not provided'}</strong></div>
               </div>
             </div>
           </div>
@@ -361,14 +365,17 @@ export default function StudentProfileInspector({
                           ? 'blue'
                           : inv.status === 'paid'
                             ? 'green'
-                            : 'red';
+                            : inv.status === 'partial'
+                              ? 'amber'
+                              : 'red';
+                      const balanceDue = Math.max(0, Number(inv.amountDue || 0) - Number(inv.amountPaid || 0));
                       const statusText =
                         inv.status === 'advance'
                           ? 'Advance'
                           : inv.status === 'paid'
                             ? 'Paid'
                             : inv.status === 'partial'
-                              ? 'Partial'
+                              ? `Partial (₹${balanceDue.toLocaleString('en-IN')} Due)`
                               : 'Pending';
                       const isUnpaid = inv.status === 'pending' || inv.status === 'partial';
                       return (
@@ -380,7 +387,14 @@ export default function StudentProfileInspector({
                               <small className="spi-bucket-tag"> ({inv.bucket})</small>
                             )}
                           </td>
-                          <td data-label="Amount">₹{Number(inv.amountDue || 0).toLocaleString('en-IN')}</td>
+                          <td data-label="Amount">
+                            ₹{Number(inv.amountDue || 0).toLocaleString('en-IN')}
+                            {inv.status === 'partial' && (
+                              <small style={{ display: 'block', color: '#b45309', fontWeight: 600 }}>
+                                Paid ₹{Number(inv.amountPaid || 0).toLocaleString('en-IN')}
+                              </small>
+                            )}
+                          </td>
                           <td data-label="Status">
                             <span className={`spi-fee-pill ${statusCls}`}>{statusText}</span>
                           </td>
@@ -391,9 +405,9 @@ export default function StudentProfileInspector({
                                 type="button"
                                 className="spi-mark-btn"
                                 disabled={busyInvoiceId === inv.id}
-                                onClick={() => onMarkReceived(inv.id)}
+                                onClick={() => onMarkReceived(inv)}
                               >
-                                {busyInvoiceId === inv.id ? 'Saving...' : 'Mark Received'}
+                                {busyInvoiceId === inv.id ? 'Saving...' : inv.status === 'partial' ? 'Collect Bal' : 'Record Pay'}
                               </button>
                             ) : (
                               <span className="spi-rcpt">{inv.receiptNumber || 'Cleared'}</span>
@@ -412,6 +426,24 @@ export default function StudentProfileInspector({
             <div className="spi-panel-title">
               <span className="spi-badge-ico"><Icon name="trophy" size={14} /></span>
               <h4>Awards &amp; Gifts Received</h4>
+            </div>
+            <div className="rra-award-stats-strip">
+              <div className="rra-award-stat attended">
+                <span>Attended</span>
+                <strong>{awardStats.attendedCount}</strong>
+              </div>
+              <div className="rra-award-stat won">
+                <span>Won</span>
+                <strong>{awardStats.wonCount}</strong>
+              </div>
+              <div className="rra-award-stat gifts">
+                <span>Gifts / Shawls</span>
+                <strong>{awardStats.giftsCount}</strong>
+              </div>
+              <div className="rra-award-stat certs">
+                <span>Certificates</span>
+                <strong>{awardStats.certificatesCount}</strong>
+              </div>
             </div>
             <div className="spi-awards-body">
               {awards.length === 0 ? (
@@ -496,8 +528,8 @@ export default function StudentProfileInspector({
             <div className="spi-fstat green">
               <div className="spi-fstat-ico"><Icon name="star" size={18} /></div>
               <div>
-                <small>Awards</small>
-                <strong>{awardsSummary.totalCount}</strong>
+                <small>Attended / Won</small>
+                <strong>{awardStats.attendedCount} / {awardStats.wonCount}</strong>
               </div>
             </div>
             <div className="spi-fstat rose">

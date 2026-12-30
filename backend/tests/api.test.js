@@ -1036,4 +1036,306 @@ test('Phase 1: migrations, branches seed, concurrency-safe IDs, multi-identifier
   const editStuBody = await editStuRes.json();
   assert.equal(editStuBody.user.fullName, 'Specialization Student Updated');
   assert.equal(editStuBody.enrollments.length, 2);
+
+  // Verify markedAt timestamp is returned on attendance endpoints
+  assert.ok(adminStuAttBody.records[0].markedAt);
+  assert.ok(portalAttBody.recentMarks[0].markedAt);
+
+  // Direct Master Entry (Super Admin only)
+  const branchBlockedDirectMaster = await fetch(`${baseUrl}/api/admin/masters/direct`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', Cookie: dtAdminCookie },
+    body: JSON.stringify({
+      branch_id: byName['Bhimadolu'].id,
+      full_name: 'Blocked Master',
+      mobile_number: '9444433322',
+      password: 'MasterPassword1!',
+      specialization: 'Kuchipudi',
+    }),
+  });
+  assert.equal(branchBlockedDirectMaster.status, 403);
+
+  const directMasterRes = await fetch(`${baseUrl}/api/admin/masters/direct`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', Cookie: adminCookie },
+    body: JSON.stringify({
+      branch_id: byName['Bhimadolu'].id,
+      full_name: 'Direct Master Sri',
+      mobile_number: '9444433322',
+      email: 'direct.master@rockrajesh.test',
+      password: 'MasterPassword1!',
+      specialization: 'Kuchipudi',
+      monthly_salary: 30000,
+    }),
+  });
+  assert.equal(directMasterRes.status, 201);
+  const directMasterBody = await directMasterRes.json();
+  assert.equal(directMasterBody.user.role, 'master');
+  assert.equal(directMasterBody.user.status, 'active');
+  assert.equal(directMasterBody.masterProfile.specialization, 'Kuchipudi');
+  assert.equal(Number(directMasterBody.masterProfile.monthly_salary), 30000);
+
+  // Full Master Profile Edit (Super Admin)
+  const editMasterRes = await fetch(`${baseUrl}/api/admin/masters/${directMasterBody.user.id}`, {
+    method: 'PATCH',
+    headers: { 'Content-Type': 'application/json', Cookie: adminCookie },
+    body: JSON.stringify({
+      fullName: 'Direct Master Sri Updated',
+      mobileNumber: '9444433322',
+      branchId: byName['Pulla'].id,
+      specialization: 'Bharatanatyam',
+      monthlySalary: 35000,
+      status: 'active',
+    }),
+  });
+  assert.equal(editMasterRes.status, 200);
+  const editMasterBody = await editMasterRes.json();
+  assert.equal(editMasterBody.user.fullName, 'Direct Master Sri Updated');
+  assert.equal(editMasterBody.user.branchName, 'Pulla');
+  assert.equal(editMasterBody.masterProfile.specialization, 'Bharatanatyam');
+  assert.equal(Number(editMasterBody.masterProfile.monthly_salary), 35000);
+
+  // Full Student Profile Edit (Super Admin)
+  const editStudentRes = await fetch(`${baseUrl}/api/admin/students/${stuSpecBody.user.id}`, {
+    method: 'PUT',
+    headers: { 'Content-Type': 'application/json', Cookie: adminCookie },
+    body: JSON.stringify({
+      full_name: 'Specialization Student Updated',
+      mobile_number: '9555544433',
+      branch_id: byName['Bhimadolu'].id,
+      status: 'active',
+      gender: 'Female',
+      date_of_birth: '2014-05-12',
+      guardian_name: 'Ramesh Rao',
+      guardian_rel: 'Father',
+      address: 'Main Road, Bhimadolu',
+      courses: ['Kuchipudi', 'Classical Vocal'],
+      monthly_amount: 1800,
+      sibling_concession: 200,
+      cycle_day: 5,
+      newAwards: [
+        {
+          title: 'State Cultural First Prize',
+          category: 'first_prize',
+          eventName: 'Andhra Natyam Utsav',
+          awardDate: '2026-12-20',
+          notes: 'Outstanding stage grace',
+        },
+      ],
+    }),
+  });
+  assert.equal(editStudentRes.status, 200);
+  const editStudentBody = await editStudentRes.json();
+  assert.equal(editStudentBody.user.fullName, 'Specialization Student Updated');
+  assert.equal(editStudentBody.user.status, 'active');
+  assert.equal(editStudentBody.awards.length, 1);
+  assert.equal(editStudentBody.awards[0].title, 'State Cultural First Prize');
+
+  const editedProfileRes = await fetch(`${baseUrl}/api/admin/students/${stuSpecBody.user.id}/profile`, {
+    headers: { Cookie: adminCookie },
+  });
+  assert.equal(editedProfileRes.status, 200);
+  const editedProfile = await editedProfileRes.json();
+  assert.equal(editedProfile.profile.guardianName, 'Ramesh Rao');
+  assert.equal(editedProfile.profile.gender, 'Female');
+  assert.equal(editedProfile.fees.plan.monthlyAmount, 1800);
+  assert.equal(editedProfile.fees.plan.cycleDay, 5);
+  assert.equal(editedProfile.awards.length, 1);
+  assert.equal(editedProfile.awards[0].eventName, 'Andhra Natyam Utsav');
+
+  // Blood group + Photo upload via FormData on Direct Student & Master Entry
+  const directStuFd = new FormData();
+  directStuFd.append('branch_id', String(byName['Pulla'].id));
+  directStuFd.append('full_name', 'Blood Group Student');
+  directStuFd.append('mobile_number', '9333322211');
+  directStuFd.append('password', 'StudentPass@1');
+  directStuFd.append('blood_group', 'O+');
+  directStuFd.append('courses', 'Kuchipudi,Bharatanatyam');
+  directStuFd.append('photo', new Blob([Buffer.from('fake-img')], { type: 'image/jpeg' }), 'stu.jpg');
+
+  const directStuPhotoRes = await fetch(`${baseUrl}/api/admin/students/direct`, {
+    method: 'POST',
+    headers: { Cookie: adminCookie },
+    body: directStuFd,
+  });
+  assert.equal(directStuPhotoRes.status, 201);
+  const directStuPhotoBody = await directStuPhotoRes.json();
+  assert.equal(directStuPhotoBody.user.bloodGroup, 'O+');
+  assert.ok(directStuPhotoBody.user.photoUrl);
+
+  const directMstFd = new FormData();
+  directMstFd.append('branch_id', String(byName['Pulla'].id));
+  directMstFd.append('full_name', 'Blood Group Master');
+  directMstFd.append('mobile_number', '9333322212');
+  directMstFd.append('password', 'MasterPass@1');
+  directMstFd.append('specialization', 'Kuchipudi');
+  directMstFd.append('blood_group', 'AB+');
+  directMstFd.append('photo', new Blob([Buffer.from('fake-img')], { type: 'image/jpeg' }), 'mst.jpg');
+
+  const directMstPhotoRes = await fetch(`${baseUrl}/api/admin/masters/direct`, {
+    method: 'POST',
+    headers: { Cookie: adminCookie },
+    body: directMstFd,
+  });
+  assert.equal(directMstPhotoRes.status, 201);
+  const directMstPhotoBody = await directMstPhotoRes.json();
+  assert.equal(directMstPhotoBody.user.bloodGroup, 'AB+');
+  assert.ok(directMstPhotoBody.user.photoUrl);
+
+  // Multiple punch-in / punch-out sessions per day for Master
+  const secondPunchIn = await fetch(`${baseUrl}/api/master/attendance/punch-in`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', Cookie: masterSessionCookie },
+    body: JSON.stringify({}),
+  });
+  assert.equal(secondPunchIn.status, 201);
+  const secondPunchOut = await fetch(`${baseUrl}/api/master/attendance/punch-out`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', Cookie: masterSessionCookie },
+    body: JSON.stringify({}),
+  });
+  assert.equal(secondPunchOut.status, 200);
+
+  // Universal Master Student Attendance across ALL branches & ALL courses
+  const uniRosterRes = await fetch(
+    `${baseUrl}/api/master/attendance/roster?branchId=ALL&course=ALL&date=2026-12-30`,
+    { headers: { Cookie: masterSessionCookie } }
+  );
+  assert.equal(uniRosterRes.status, 200);
+  const uniRosterBody = await uniRosterRes.json();
+  assert.ok(uniRosterBody.students.some((s) => s.id === directStuPhotoBody.user.id));
+
+  const uniMarkRes = await fetch(`${baseUrl}/api/master/attendance/mark`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', Cookie: masterSessionCookie },
+    body: JSON.stringify({
+      attendanceDate: '2026-12-30',
+      branchId: 'ALL',
+      course: 'ALL',
+      entries: [{ studentUserId: directStuPhotoBody.user.id, status: 'present', courseName: 'Kuchipudi' }],
+    }),
+  });
+  assert.equal(uniMarkRes.status, 201);
+  const uniMarkBody = await uniMarkRes.json();
+  assert.equal(uniMarkBody.savedCount, 1);
+
+  // Course-wise evaluation & multi-course progress card verification
+  const courseEvalRes = await fetch(`${baseUrl}/api/admin/evaluations`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', Cookie: adminCookie },
+    body: JSON.stringify({
+      studentUserId: directStuPhotoBody.user.id,
+      courseName: 'Kuchipudi',
+      stagePresence: 9,
+      discipline: 10,
+      expressions: 9,
+      confidence: 9,
+      uniformCompliance: 10,
+      deductions: 0,
+      notes: 'Great Kuchipudi posture',
+    }),
+  });
+  assert.equal(courseEvalRes.status, 201);
+
+  const multiCardRes = await fetch(`${baseUrl}/api/students/${directStuPhotoBody.user.id}/progress-card`, {
+    headers: { Cookie: adminCookie },
+  });
+  assert.equal(multiCardRes.status, 200);
+  const multiCardBody = await multiCardRes.json();
+  assert.equal(multiCardBody.courseProgress.length, 2);
+  const kuchipudiProg = multiCardBody.courseProgress.find((c) => c.courseName === 'Kuchipudi');
+  assert.ok(kuchipudiProg);
+  assert.equal(kuchipudiProg.overallScore, 94);
+  assert.equal(kuchipudiProg.grade, 'A+');
+
+  // Offline half/partial PhonePe payment + remaining balance Cash payment + WhatsApp reminder check
+  const extraInvRes = await fetch(`${baseUrl}/api/admin/fees/extra`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', Cookie: adminCookie },
+    body: JSON.stringify({
+      studentUserId: directStuPhotoBody.user.id,
+      bucket: 'extra',
+      periodLabel: 'Jan 2027 Monthly Fee',
+      amountDue: 1500,
+    }),
+  });
+  assert.equal(extraInvRes.status, 201);
+  const extraInv = (await extraInvRes.json()).invoice;
+
+  const halfPayRes = await fetch(`${baseUrl}/api/admin/fees/${extraInv.id}/mark-received`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', Cookie: adminCookie },
+    body: JSON.stringify({
+      amountPaid: 750,
+      paymentMethod: 'PhonePe',
+      notes: 'PhonePe Txn #9988',
+    }),
+  });
+  assert.equal(halfPayRes.status, 200);
+  const halfPayBody = await halfPayRes.json();
+  assert.equal(halfPayBody.invoice.status, 'partial');
+  assert.equal(halfPayBody.remainingBalance, 750);
+  assert.equal(halfPayBody.payment.payment_method, 'PhonePe');
+
+  const partialReminderRes = await fetch(`${baseUrl}/api/admin/notifications/whatsapp-reminders`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', Cookie: adminCookie },
+    body: JSON.stringify({ branchId: byName['Pulla'].id, mode: 'pending_fees' }),
+  });
+  assert.equal(partialReminderRes.status, 200);
+  const partialReminderBody = await partialReminderRes.json();
+  const stuReminder = partialReminderBody.notifications.find((n) => n.studentUserId === directStuPhotoBody.user.id);
+  assert.ok(stuReminder);
+  assert.equal(stuReminder.totalDue, 750);
+
+  const remPayRes = await fetch(`${baseUrl}/api/admin/fees/${extraInv.id}/mark-received`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', Cookie: adminCookie },
+    body: JSON.stringify({
+      amountPaid: 750,
+      paymentMethod: 'Cash',
+    }),
+  });
+  assert.equal(remPayRes.status, 200);
+  const remPayBody = await remPayRes.json();
+  assert.equal(remPayBody.invoice.status, 'paid');
+  assert.equal(remPayBody.remainingBalance, 0);
+
+  // One-step direct offline payment (e.g., ₹2,000 paid via PhonePe) immediately visible in Student Portal
+  const directOfflineRes = await fetch(`${baseUrl}/api/admin/fees/record-offline`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', Cookie: adminCookie },
+    body: JSON.stringify({
+      studentUserId: regStuBody.user.id,
+      bucket: 'monthly',
+      periodLabel: 'Jan 2027 Monthly Fee',
+      totalAmount: 2000,
+      amountPaid: 2000,
+      paymentMethod: 'PhonePe',
+      notes: 'Offline PhonePe transfer at branch',
+    }),
+  });
+  assert.equal(directOfflineRes.status, 201);
+  const directOfflineBody = await directOfflineRes.json();
+  assert.equal(directOfflineBody.invoice.status, 'paid');
+  assert.equal(directOfflineBody.invoice.amount_paid, 2000);
+  assert.equal(directOfflineBody.payment.payment_method, 'PhonePe');
+  assert.equal(directOfflineBody.remainingBalance, 0);
+
+  const portalAfterDirectRes = await fetch(`${baseUrl}/api/portal/dashboard`, {
+    headers: { Cookie: studentCookie },
+  });
+  assert.equal(portalAfterDirectRes.status, 200);
+  const portalAfterDirect = await portalAfterDirectRes.json();
+  assert.ok(portalAfterDirect.feeSummary.totalPaid >= 2000);
+  const directInvInPortal = portalAfterDirect.invoices.find((i) => i.periodLabel === 'Jan 2027 Monthly Fee');
+  assert.ok(directInvInPortal);
+  assert.equal(directInvInPortal.status, 'paid');
+  assert.equal(Number(directInvInPortal.amountPaid), 2000);
+  const directPayReceipt = portalAfterDirect.payments.find(
+    (p) => p.receiptNumber === directOfflineBody.payment.receipt_number
+  );
+  assert.ok(directPayReceipt);
+  assert.equal(Number(directPayReceipt.amountPaid), 2000);
+  assert.equal(directPayReceipt.paymentMethod, 'PhonePe');
 });

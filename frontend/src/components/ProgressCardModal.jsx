@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
 import QRCode from 'qrcode';
 import { toPng } from 'html-to-image';
 import { apiFetch } from '../api/client.js';
@@ -66,13 +67,10 @@ export default function ProgressCardModal({
   const [card, setCard] = useState(null);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
-  const [includeFees, setIncludeFees] = useState(false);
   const [qrDataUrl, setQrDataUrl] = useState('');
   const [photoDataUrl, setPhotoDataUrl] = useState('');
   const [exportingPng, setExportingPng] = useState(false);
   const [exportError, setExportError] = useState('');
-
-  const canToggleFees = viewerRole !== 'master';
 
   useEffect(() => {
     if (!open) return undefined;
@@ -82,8 +80,8 @@ export default function ProgressCardModal({
     setExportError('');
 
     const endpoint = isSelfPortal
-      ? `/api/portal/progress-card${includeFees ? '?includeFees=1' : ''}`
-      : `/api/students/${studentId}/progress-card${includeFees ? '?includeFees=1' : ''}`;
+      ? '/api/portal/progress-card'
+      : `/api/students/${studentId}/progress-card`;
 
     (async () => {
       try {
@@ -113,7 +111,19 @@ export default function ProgressCardModal({
     return () => {
       active = false;
     };
-  }, [open, studentId, isSelfPortal, includeFees]);
+  }, [open, studentId, isSelfPortal]);
+
+  useEffect(() => {
+    if (typeof document === 'undefined') return undefined;
+    if (open) {
+      document.body.classList.add('rra-pc-open');
+    } else {
+      document.body.classList.remove('rra-pc-open');
+    }
+    return () => {
+      document.body.classList.remove('rra-pc-open');
+    };
+  }, [open]);
 
   if (!open) return null;
 
@@ -146,6 +156,7 @@ export default function ProgressCardModal({
 
   const student = card?.student;
   const enrollments = card?.enrollments || [];
+  const courseProgress = card?.courseProgress || [];
   const attendance = card?.attendance || { totalSessions: 0, attendedCount: 0, presentCount: 0, absentCount: 0, excusedCount: 0, ratePct: 0 };
   const performance = card?.performance || { overallScore: null, grade: null, skills: [], latestEvaluation: null };
   const awards = card?.awards || [];
@@ -177,23 +188,13 @@ export default function ProgressCardModal({
     ? `${formatCardDate(student.dateOfBirth)}${student.age !== null ? ` (Age: ${student.age})` : ''}`
     : 'Not specified';
 
-  return (
+  const modalNode = (
     <div className="rra-pc-backdrop" onClick={onClose} role="dialog" aria-modal="true" aria-label="Official Student Progress Card">
       <div className="rra-pc-shell" onClick={(e) => e.stopPropagation()}>
         {/* Toolbar — automatically hidden during print */}
         <div className="rra-pc-toolbar rra-no-print">
           <div className="rra-pc-toolbar-left">
             <h3>Official Student Progress Card</h3>
-            {canToggleFees && (
-              <label className="rra-pc-toggle">
-                <input
-                  type="checkbox"
-                  checked={includeFees}
-                  onChange={(e) => setIncludeFees(e.target.checked)}
-                />
-                <span>Include Fee Summary</span>
-              </label>
-            )}
           </div>
           <div className="rra-pc-toolbar-actions">
             <button
@@ -320,6 +321,12 @@ export default function ProgressCardModal({
                       <span>Contact:</span>
                       <strong>{student.mobileNumber}</strong>
                     </div>
+                    {student.bloodGroup && (
+                      <div className="rra-pc-meta-row">
+                        <span>Blood Group:</span>
+                        <strong>{student.bloodGroup}</strong>
+                      </div>
+                    )}
                   </div>
 
                   <div className="rra-pc-qr-box">
@@ -398,6 +405,33 @@ export default function ProgressCardModal({
                   </div>
                 </div>
               </section>
+
+              {/* Course-Wise Progress Breakdown (when enrolled in multiple courses) */}
+              {courseProgress.length > 1 && (
+                <section className="rra-pc-section">
+                  <div className="rra-pc-divider-title">
+                    <span />
+                    <h2>Course-Wise Progress Breakdown</h2>
+                    <span />
+                  </div>
+                  <div className="rra-pc-course-grid">
+                    {courseProgress.map((cp) => (
+                      <div className="rra-pc-course-pill" key={cp.courseName}>
+                        <div className="rra-pc-course-top">
+                          <strong>{cp.courseName}</strong>
+                          <span className="rra-pc-course-badge">
+                            {cp.overallScore !== null ? `${cp.overallScore}% (${cp.grade})` : cp.status}
+                          </span>
+                        </div>
+                        <small>
+                          Attendance: <strong>{cp.ratePct}%</strong> ({cp.presentCount}/{cp.totalSessions} classes)
+                          {cp.masterName ? ` · Master: ${cp.masterName}` : ''}
+                        </small>
+                      </div>
+                    ))}
+                  </div>
+                </section>
+              )}
 
               {/* Skill & Evaluation Breakdown */}
               <section className="rra-pc-section">
@@ -479,22 +513,6 @@ export default function ProgressCardModal({
                 )}
               </section>
 
-              {/* Optional Fee & Concession Summary (only when enabled & authorized) */}
-              {card.feeSummary && (
-                <section className="rra-pc-fee-strip">
-                  <strong>Fee &amp; Concession Summary:</strong>
-                  <span>
-                    Monthly Fee: {card.feeSummary.monthlyFee !== null ? `₹${card.feeSummary.monthlyFee}` : '—'}
-                    {card.feeSummary.cycleDay ? ` (Cycle Day ${card.feeSummary.cycleDay})` : ''}
-                  </span>
-                  <span>Paid: ₹{Number(card.feeSummary.paidAmount || 0).toLocaleString('en-IN')}</span>
-                  <span>Pending Dues: ₹{Number(card.feeSummary.pendingAmount || 0).toLocaleString('en-IN')}</span>
-                  {card.feeSummary.concessionNotes && (
-                    <span>Concession: {card.feeSummary.concessionNotes}</span>
-                  )}
-                </section>
-              )}
-
               {/* Instructor Feedback */}
               <section className="rra-pc-feedback">
                 <h3>Instructor&apos;s Evaluation &amp; Feedback</h3>
@@ -505,14 +523,7 @@ export default function ProgressCardModal({
               </section>
 
               {/* Signatures & Seal Footer */}
-              <footer className="rra-pc-footer">
-                <div className="rra-pc-sig-block">
-                  <div className="rra-pc-sig-script">{signOffs.instructorName}</div>
-                  <div className="rra-pc-sig-line" />
-                  <strong>{signOffs.instructorName}</strong>
-                  <span>Course Instructor Signature</span>
-                </div>
-
+              <footer className="rra-pc-footer" style={{ justifyContent: 'flex-end' }}>
                 <div className="rra-pc-signoff-right">
                   <div className="rra-pc-sig-block">
                     <div className="rra-pc-sig-script">Rock Rajesh</div>
@@ -539,4 +550,7 @@ export default function ProgressCardModal({
       </div>
     </div>
   );
+
+  if (typeof document === 'undefined') return modalNode;
+  return createPortal(modalNode, document.body);
 }

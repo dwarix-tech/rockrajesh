@@ -18,9 +18,9 @@ import { applyStudentEnrollmentSetup, createAdminPhase2Router, normalizeCoursesI
 
 const ADMIN_PROVISION_ROLES = new Set(['branch_admin', 'super_admin']);
 
-export function createAdminRouter(pool) {
+export function createAdminRouter(pool, upload = null, photoService = null) {
   const router = Router();
-  router.use(createAdminPhase2Router(pool));
+  router.use(createAdminPhase2Router(pool, upload, photoService));
 
   // Isolated admin login: only super_admin and branch_admin
   router.post('/login', async (req, res, next) => {
@@ -93,11 +93,12 @@ export function createAdminRouter(pool) {
 
       const membersRes = await pool.query(
         `SELECT u.id, u.academy_id, u.role, u.branch_id, u.full_name, u.mobile_number,
-                u.email, u.photo_url, u.status, u.last_login_at, u.created_at,
+                u.email, u.photo_url, u.blood_group, u.status, u.last_login_at, u.created_at,
                 b.name AS branch_name, b.base_code AS branch_code,
-                sp.guardian_name, sp.guardian_rel, sp.date_of_birth, sp.address, sp.joining_date,
-                mp.specialization, mp.monthly_salary,
-                fp.monthly_amount AS plan_monthly_amount, fp.sibling_concession AS plan_concession, fp.cycle_day AS plan_cycle_day
+                sp.gender, sp.alt_mobile, sp.guardian_name, sp.guardian_rel, sp.date_of_birth, sp.address, sp.joining_date,
+                mp.specialization, mp.monthly_salary, mp.joining_date AS master_joining_date,
+                fp.monthly_amount AS plan_monthly_amount, fp.sibling_concession AS plan_concession,
+                fp.cycle_day AS plan_cycle_day, fp.concession_notes AS plan_concession_notes
          FROM users u
          LEFT JOIN branches b ON b.id = u.branch_id
          LEFT JOIN student_profiles sp ON sp.user_id = u.id
@@ -110,7 +111,8 @@ export function createAdminRouter(pool) {
 
       const enParams = [];
       const enWhere = scopedBranchId ? (enParams.push(scopedBranchId), `WHERE branch_id = $1`) : '';
-      const [enRes, invRes, choreoRes] = await Promise.all([
+      const awardWhere = scopedBranchId ? `WHERE u.branch_id = $1` : '';
+      const [enRes, invRes, choreoRes, stuAwardsRes, masterAwardsRes] = await Promise.all([
         pool.query(`SELECT student_user_id, course_name, status FROM student_enrollments ${enWhere} ORDER BY id ASC`, enParams),
         pool.query(
           `SELECT status, amount_due, amount_paid FROM fee_invoices ${enWhere}`,
@@ -124,6 +126,26 @@ export function createAdminRouter(pool) {
            ORDER BY mc.id DESC LIMIT 60`,
           enParams
         ),
+        pool.query(
+          `SELECT sa.id, sa.title, sa.category, sa.event_name, sa.award_date, sa.notes, sa.created_at,
+                  u.id AS user_id, u.academy_id, u.full_name AS recipient_name, b.name AS branch_name
+           FROM student_awards sa
+           JOIN users u ON u.id = sa.student_user_id
+           LEFT JOIN branches b ON b.id = u.branch_id
+           ${awardWhere}
+           ORDER BY sa.award_date DESC NULLS LAST, sa.id DESC LIMIT 50`,
+          enParams
+        ),
+        pool.query(
+          `SELECT ma.id, ma.title, ma.category, ma.event_name, ma.award_date, ma.notes, ma.created_at,
+                  u.id AS user_id, u.academy_id, u.full_name AS recipient_name, b.name AS branch_name
+           FROM master_awards ma
+           JOIN users u ON u.id = ma.master_user_id
+           LEFT JOIN branches b ON b.id = u.branch_id
+           ${awardWhere}
+           ORDER BY ma.award_date DESC NULLS LAST, ma.id DESC LIMIT 50`,
+          enParams
+        ),
       ]);
 
       const enrollMap = new Map();
@@ -134,11 +156,15 @@ export function createAdminRouter(pool) {
 
       const feeSummary = {
         advanceTotal: invRes.rows.filter((i) => i.status === 'advance').reduce((s, i) => s + Number(i.amount_paid || 0), 0),
-        paidTotal: invRes.rows.filter((i) => i.status === 'paid').reduce((s, i) => s + Number(i.amount_paid || 0), 0),
+        paidTotal: invRes.rows
+          .filter((i) => i.status === 'paid' || i.status === 'partial')
+          .reduce((s, i) => s + Number(i.amount_paid || 0), 0),
+        partialTotal: invRes.rows.filter((i) => i.status === 'partial').reduce((s, i) => s + Number(i.amount_paid || 0), 0),
         pendingTotal: invRes.rows
           .filter((i) => i.status === 'pending' || i.status === 'partial')
           .reduce((s, i) => s + Math.max(0, Number(i.amount_due) - Number(i.amount_paid || 0)), 0),
         paidCount: invRes.rows.filter((i) => i.status === 'paid' || i.status === 'advance').length,
+        partialCount: invRes.rows.filter((i) => i.status === 'partial').length,
         pendingCount: invRes.rows.filter((i) => i.status === 'pending' || i.status === 'partial').length,
       };
 
@@ -179,7 +205,7 @@ export function createAdminRouter(pool) {
       if (isSuperAdmin) {
         const adminsRes = await pool.query(
           `SELECT u.id, u.academy_id, u.role, u.branch_id, u.full_name, u.mobile_number,
-                  u.email, u.status, u.last_login_at, u.created_at,
+                  u.email, u.blood_group, u.status, u.last_login_at, u.created_at,
                   b.name AS branch_name, b.base_code AS branch_code
            FROM users u
            LEFT JOIN branches b ON b.id = u.branch_id
@@ -193,20 +219,43 @@ export function createAdminRouter(pool) {
         ...serializeUser(r),
         specialization: r.specialization ?? null,
         monthlySalary: r.monthly_salary != null ? Number(r.monthly_salary) : null,
+        gender: r.gender ?? null,
+        altMobile: r.alt_mobile ?? null,
         guardianName: r.guardian_name ?? null,
         guardianRel: r.guardian_rel ?? null,
         dateOfBirth: r.date_of_birth ?? null,
         address: r.address ?? null,
-        joiningDate: r.joining_date ?? r.created_at,
+        joiningDate: (r.role === 'master' ? r.master_joining_date : r.joining_date) ?? r.created_at,
         enrollments: enrollMap.get(r.id) || [],
         feePlan: r.plan_monthly_amount != null
           ? {
               monthlyAmount: Number(r.plan_monthly_amount),
               siblingConcession: Number(r.plan_concession || 0),
               cycleDay: r.plan_cycle_day,
+              concessionNotes: r.plan_concession_notes ?? null,
             }
           : null,
       });
+
+      const awards = [
+        ...stuAwardsRes.rows.map((a) => ({ ...a, recipientType: 'student' })),
+        ...masterAwardsRes.rows.map((a) => ({ ...a, recipientType: 'master' })),
+      ]
+        .sort((a, b) => new Date(b.award_date || b.created_at).getTime() - new Date(a.award_date || a.created_at).getTime())
+        .slice(0, 50)
+        .map((a) => ({
+          id: `${a.recipientType}-${a.id}`,
+          recipientType: a.recipientType,
+          userId: a.user_id,
+          academyId: a.academy_id,
+          recipientName: a.recipient_name,
+          branchName: a.branch_name,
+          title: a.title,
+          category: a.category,
+          eventName: a.event_name,
+          awardDate: a.award_date,
+          notes: a.notes,
+        }));
 
       return res.json({
         summary: {
@@ -220,6 +269,7 @@ export function createAdminRouter(pool) {
           pendingApprovals: pendingRequests.length,
         },
         feeSummary,
+        awards,
         choreographies: choreoRes.rows.map((c) => ({
           id: c.id,
           masterId: c.master_id,

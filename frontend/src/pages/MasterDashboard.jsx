@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
+import QRCode from 'qrcode';
 import {
   apiFetch,
   clearSession,
@@ -7,8 +8,23 @@ import {
   logoutSession,
 } from '../api/client.js';
 import { events as siteEvents, site, tickerUpdates } from '../data/siteData.js';
+import { COURSE_OPTIONS } from '../data/specializations.js';
 import { usePageTitle } from '../hooks.js';
 import Icon from '../components/Icon.jsx';
+import PasswordInput from '../components/PasswordInput.jsx';
+
+function toLocalDateString(date = new Date()) {
+  try {
+    return new Intl.DateTimeFormat('en-CA', {
+      timeZone: 'Asia/Kolkata',
+      year: 'numeric',
+      month: '2-digit',
+      day: '2-digit',
+    }).format(date);
+  } catch {
+    return date.toISOString().slice(0, 10);
+  }
+}
 
 function formatDate(iso) {
   if (!iso) return '—';
@@ -21,17 +37,18 @@ function formatTime(iso) {
   if (!iso) return '—';
   const d = new Date(iso);
   if (Number.isNaN(d.getTime())) return '—';
-  return d.toLocaleTimeString('en-US', { hour: '2-digit', minute: '2-digit' });
+  return d.toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit', second: '2-digit' });
 }
 
 function formatDuration(startIso, endIso) {
-  if (!startIso) return '00:00 Hours';
+  if (!startIso) return '00:00:00 Hours';
   const start = new Date(startIso).getTime();
   const end = endIso ? new Date(endIso).getTime() : Date.now();
-  const mins = Math.max(0, Math.floor((end - start) / 60_000));
-  const hrs = String(Math.floor(mins / 60)).padStart(2, '0');
-  const rem = String(mins % 60).padStart(2, '0');
-  return `${hrs}:${rem} Hours`;
+  const secs = Math.max(0, Math.floor((end - start) / 1000));
+  const hrs = String(Math.floor(secs / 3600)).padStart(2, '0');
+  const mins = String(Math.floor((secs % 3600) / 60)).padStart(2, '0');
+  const remSecs = String(secs % 60).padStart(2, '0');
+  return `${hrs}:${mins}:${remSecs} Hours`;
 }
 
 export default function MasterDashboard() {
@@ -49,14 +66,16 @@ export default function MasterDashboard() {
 
   // Take Attendance Modal (Module 3)
   const [attBatch, setAttBatch] = useState(null);
-  const [attDate, setAttDate] = useState(new Date().toISOString().slice(0, 10));
+  const [attDate, setAttDate] = useState(() => toLocalDateString());
   const [attMarks, setAttMarks] = useState({});
   const [attLoading, setAttLoading] = useState(false);
   const [attBusy, setAttBusy] = useState(false);
 
-  // Dedicated Student Attendance Maker Tab State
-  const [makerBatchId, setMakerBatchId] = useState('');
-  const [makerDate, setMakerDate] = useState(new Date().toISOString().slice(0, 10));
+  // Dedicated Universal Student Attendance Maker Tab State
+  const [makerBranchId, setMakerBranchId] = useState('ALL');
+  const [makerCourse, setMakerCourse] = useState('ALL');
+  const [makerBranches, setMakerBranches] = useState([]);
+  const [makerDate, setMakerDate] = useState(() => toLocalDateString());
   const [makerSearch, setMakerSearch] = useState('');
   const [makerRoster, setMakerRoster] = useState([]);
   const [makerMarks, setMakerMarks] = useState({});
@@ -64,6 +83,8 @@ export default function MasterDashboard() {
   const [makerLoading, setMakerLoading] = useState(false);
   const [makerSaving, setMakerSaving] = useState(false);
   const [makerInitBusy, setMakerInitBusy] = useState(false);
+  const [lastMarkedAt, setLastMarkedAt] = useState('');
+  const [masterQrUrl, setMasterQrUrl] = useState('');
 
   // Add Song / Choreography Modal (Module 4)
   const [choreoModalOpen, setChoreoModalOpen] = useState(false);
@@ -79,6 +100,7 @@ export default function MasterDashboard() {
   // Progress Card Evaluation Form (Module 4)
   const [evalForm, setEvalForm] = useState({
     studentUserId: '',
+    courseName: '',
     stagePresence: '9',
     discipline: '9',
     expressions: '8',
@@ -99,9 +121,6 @@ export default function MasterDashboard() {
       setData(res);
       if (res?.students?.[0] && !evalForm.studentUserId) {
         setEvalForm((f) => ({ ...f, studentUserId: String(res.students[0].id) }));
-      }
-      if (res?.batches?.[0]) {
-        setMakerBatchId((prev) => prev || String(res.batches[0].id));
       }
     } catch (err) {
       setError(err.message || 'Could not load Master Portal');
@@ -135,10 +154,9 @@ export default function MasterDashboard() {
   }, [navigate, loadMasterData]);
 
   useEffect(() => {
-    if (!data?.openPunch) return undefined;
-    const t = setInterval(() => setTickNow(Date.now()), 30_000);
+    const t = setInterval(() => setTickNow(Date.now()), 1000);
     return () => clearInterval(t);
-  }, [data?.openPunch]);
+  }, []);
 
   const handleLogout = async () => {
     await logoutSession();
@@ -172,24 +190,52 @@ export default function MasterDashboard() {
     }
   };
 
-  const loadMakerRoster = useCallback(async (batchId, dateStr) => {
-    if (!batchId || !dateStr) {
+  useEffect(() => {
+    const m = data?.master;
+    if (!m?.academyId) {
+      setMasterQrUrl('');
+      return undefined;
+    }
+    let active = true;
+    const payload = `${m.academyId} | ${m.fullName} | ${m.branchName || 'RRA'} | ${m.specialization || 'Master'}${m.bloodGroup ? ` | Blood: ${m.bloodGroup}` : ''}`;
+    QRCode.toDataURL(payload, {
+      width: 140,
+      margin: 1,
+      color: { dark: '#152136', light: '#ffffff' },
+    })
+      .then((url) => {
+        if (active) setMasterQrUrl(url);
+      })
+      .catch(() => {
+        if (active) setMasterQrUrl('');
+      });
+    return () => {
+      active = false;
+    };
+  }, [data?.master]);
+
+  const loadMakerRoster = useCallback(async (branchId, course, dateStr) => {
+    if (!dateStr) {
       setMakerRoster([]);
       return;
     }
     setMakerLoading(true);
     setError('');
     try {
-      const res = await apiFetch(
-        `/api/master/batches/${batchId}/attendance?date=${encodeURIComponent(dateStr)}`
-      );
-      const roster = res.roster || [];
+      const qs = new URLSearchParams({
+        branchId: branchId || 'ALL',
+        course: course || 'ALL',
+        date: dateStr,
+      });
+      const res = await apiFetch(`/api/master/attendance/roster?${qs.toString()}`);
+      const roster = res.students || [];
       const marks = {};
       const notes = {};
       for (const s of roster) {
         marks[s.id] = s.status || 'present';
         notes[s.id] = s.notes || '';
       }
+      setMakerBranches(res.branches || []);
       setMakerRoster(roster);
       setMakerMarks(marks);
       setMakerNotes(notes);
@@ -201,10 +247,10 @@ export default function MasterDashboard() {
   }, []);
 
   useEffect(() => {
-    if (activeTab === 'student-attendance' && makerBatchId && makerDate) {
-      loadMakerRoster(makerBatchId, makerDate);
+    if (activeTab === 'student-attendance' && makerDate) {
+      loadMakerRoster(makerBranchId, makerCourse, makerDate);
     }
-  }, [activeTab, makerBatchId, makerDate, loadMakerRoster]);
+  }, [activeTab, makerBranchId, makerCourse, makerDate, loadMakerRoster]);
 
   const handleInitDefaultBatch = async () => {
     setMakerInitBusy(true);
@@ -213,10 +259,6 @@ export default function MasterDashboard() {
     try {
       const res = await apiFetch('/api/master/batches/ensure-default', { method: 'POST', body: {} });
       await loadMasterData();
-      if (res?.batch?.id) {
-        setMakerBatchId(String(res.batch.id));
-        await loadMakerRoster(res.batch.id, makerDate);
-      }
       setOkMsg(`Initialized ${res.batch?.name || 'your class roster'} cleanly.`);
     } catch (err) {
       setError(err.message || 'Could not initialize class roster');
@@ -235,23 +277,52 @@ export default function MasterDashboard() {
 
   const handleSaveMakerAttendance = async (e) => {
     e.preventDefault();
-    if (!makerBatchId || makerRoster.length === 0) return;
+    if (makerRoster.length === 0) return;
     setMakerSaving(true);
     setError('');
     setOkMsg('');
     try {
-      const entries = makerRoster.map((s) => ({
+      const visibleRoster = makerRoster.filter((s) => {
+        const q = makerSearch.trim().toLowerCase();
+        if (!q) return true;
+        return (
+          String(s.fullName || '').toLowerCase().includes(q) ||
+          String(s.academyId || '').toLowerCase().includes(q)
+        );
+      });
+      const targetRoster = visibleRoster.length > 0 ? visibleRoster : makerRoster;
+      const entries = targetRoster.map((s) => ({
         studentUserId: s.id,
         status: makerMarks[s.id] || 'present',
         notes: makerNotes[s.id] || '',
+        courseName: s.enrolledCourse,
       }));
-      const res = await apiFetch(`/api/master/batches/${makerBatchId}/attendance`, {
+      const res = await apiFetch('/api/master/attendance/mark', {
         method: 'POST',
-        body: { attendanceDate: makerDate, entries },
+        body: {
+          attendanceDate: makerDate,
+          branchId: makerBranchId,
+          course: makerCourse,
+          entries,
+        },
       });
-      setOkMsg(`Saved attendance for ${res.savedCount} student(s) on ${makerDate}.`);
-      await loadMasterData();
-      await loadMakerRoster(makerBatchId, makerDate);
+      const savedStamp = res.markedAt || new Date().toISOString();
+      const targetIdSet = new Set(targetRoster.map((s) => s.id));
+      const recMap = new Map((res.records || []).map((r) => [r.student_user_id, r]));
+      setMakerRoster((prev) =>
+        prev.map((s) => {
+          if (!targetIdSet.has(s.id)) return s;
+          const rec = recMap.get(s.id);
+          return {
+            ...s,
+            status: makerMarks[s.id] || 'present',
+            markedAt: rec?.marked_at || savedStamp,
+          };
+        })
+      );
+      setLastMarkedAt(savedStamp);
+      setOkMsg(`Saved attendance for ${res.savedCount} student(s) on ${makerDate} at ${formatTime(savedStamp)}.`);
+      loadMasterData();
     } catch (err) {
       setError(err.message || 'Could not save student attendance');
     } finally {
@@ -284,7 +355,7 @@ export default function MasterDashboard() {
   }, []);
 
   const openBatchAttendance = (batch) => {
-    const today = new Date().toISOString().slice(0, 10);
+    const today = toLocalDateString();
     const initial = {};
     for (const s of batch.students || []) {
       initial[s.id] = s.todayStatus || 'present';
@@ -319,9 +390,11 @@ export default function MasterDashboard() {
         method: 'POST',
         body: { attendanceDate: attDate, entries },
       });
+      const savedStamp = res.markedAt || new Date().toISOString();
+      setLastMarkedAt(savedStamp);
       setAttBatch(null);
-      setOkMsg(`Saved attendance for ${res.savedCount} student(s) in ${attBatch.name}.`);
-      await loadMasterData();
+      setOkMsg(`Saved attendance for ${res.savedCount} student(s) in ${attBatch.name} at ${formatTime(savedStamp)}.`);
+      loadMasterData();
     } catch (err) {
       setError(err.message || 'Could not save batch attendance');
     } finally {
@@ -380,6 +453,7 @@ export default function MasterDashboard() {
         method: 'POST',
         body: {
           studentUserId: Number(evalForm.studentUserId),
+          courseName: evalForm.courseName || null,
           stagePresence: Number(evalForm.stagePresence),
           discipline: Number(evalForm.discipline),
           expressions: Number(evalForm.expressions),
@@ -521,6 +595,10 @@ export default function MasterDashboard() {
           </div>
 
           <div className="mst-top-right">
+            <div className="mst-clock-pill" title="Current Academy Time">
+              <Icon name="clock" size={14} />
+              <span>{formatDate(tickNow)} · {formatTime(tickNow)}</span>
+            </div>
             <div className="mst-meta-group">
               <div className="mst-meta-cell"><span>Master ID:</span><strong>{master.academyId}</strong></div>
               <div className="mst-meta-cell"><span>Branch:</span><strong>{master.branchName || 'Central'}</strong></div>
@@ -739,7 +817,7 @@ export default function MasterDashboard() {
                     )}
 
                     <small className="mst-foot-note" style={{ marginTop: 12, display: 'block' }}>
-                      Total Monthly Days: {summary.monthlyDaysPresent} Days Present
+                      Today: {summary.todaySessionsCount || 0} Session(s) · {Math.floor((summary.todayMinutes || 0) / 60)}h {(summary.todayMinutes || 0) % 60}m | Monthly: {summary.monthlyDaysPresent} Days Present
                     </small>
                   </div>
 
@@ -829,159 +907,170 @@ export default function MasterDashboard() {
             <div className="mst-card">
               <div className="mst-card-head">
                 <div>
-                  <h2>Student Attendance Maker</h2>
+                  <h2>Student Attendance Maker (All Branches &amp; Courses)</h2>
                   <small className="mst-muted">
-                    Branch: <strong>{master.branchName || 'Assigned Branch'}</strong> · Discipline: <strong>{master.specialization}</strong>
+                    Select any branch and course (or All Branches / All Courses) to mark student attendance.
                   </small>
                 </div>
-                {batches.length === 0 && (
-                  <button
-                    type="button"
-                    className="mst-btn-gold sm"
-                    disabled={makerInitBusy}
-                    onClick={handleInitDefaultBatch}
-                  >
-                    {makerInitBusy ? 'Setting Up...' : `+ Set Up ${master.specialization} Roster`}
-                  </button>
-                )}
               </div>
 
-              {batches.length === 0 ? (
-                <div className="mst-empty-box">
-                  <p>
-                    No batch exists yet for <strong>{master.branchName}</strong> ({master.specialization}). Click above to auto-create your branch discipline roster and sync all active enrolled students.
-                  </p>
+              <form onSubmit={handleSaveMakerAttendance}>
+                <div className="mst-maker-controls">
+                  <label>
+                    <span>Branch</span>
+                    <select
+                      value={makerBranchId}
+                      onChange={(e) => setMakerBranchId(e.target.value)}
+                    >
+                      <option value="ALL">All Branches</option>
+                      {makerBranches.map((b) => (
+                        <option key={b.id} value={b.id}>
+                          {b.name} ({b.base_code})
+                        </option>
+                      ))}
+                    </select>
+                  </label>
+                  <label>
+                    <span>Course / Discipline</span>
+                    <select
+                      value={makerCourse}
+                      onChange={(e) => setMakerCourse(e.target.value)}
+                    >
+                      <option value="ALL">All Courses</option>
+                      <option value="Dance">Dance (All Styles)</option>
+                      <option value="Music">Music (All)</option>
+                      <option value="Acting">Acting (All)</option>
+                      <option value="Shotokan Karate">Shotokan Karate</option>
+                      {COURSE_OPTIONS.map((c) => (
+                        <option key={c} value={c}>{c}</option>
+                      ))}
+                    </select>
+                  </label>
+                  <label>
+                    <span>Attendance Date</span>
+                    <input
+                      type="date"
+                      value={makerDate}
+                      onChange={(e) => setMakerDate(e.target.value)}
+                    />
+                  </label>
+                  <label>
+                    <span>Find Student</span>
+                    <input
+                      type="search"
+                      value={makerSearch}
+                      onChange={(e) => setMakerSearch(e.target.value)}
+                      placeholder="Search name or RRA ID..."
+                    />
+                  </label>
                 </div>
-              ) : (
-                <form onSubmit={handleSaveMakerAttendance}>
-                  <div className="mst-maker-controls">
-                    <label>
-                      <span>Select Batch / Course</span>
-                      <select
-                        value={makerBatchId}
-                        onChange={(e) => setMakerBatchId(e.target.value)}
-                      >
-                        {batches.map((b) => (
-                          <option key={b.id} value={b.id}>
-                            {b.name} — {b.courseName} ({b.branchName || master.branchName})
-                          </option>
-                        ))}
-                      </select>
-                    </label>
-                    <label>
-                      <span>Attendance Date</span>
-                      <input
-                        type="date"
-                        value={makerDate}
-                        onChange={(e) => setMakerDate(e.target.value)}
-                      />
-                    </label>
-                    <label>
-                      <span>Find Student</span>
-                      <input
-                        type="search"
-                        value={makerSearch}
-                        onChange={(e) => setMakerSearch(e.target.value)}
-                        placeholder="Search name or RRA ID..."
-                      />
-                    </label>
+
+                <div className="mst-maker-bar">
+                  <div className="mst-maker-stats">
+                    <span>Roster: <strong>{makerRoster.length}</strong></span>
+                    <span className="p">Present: <strong>{makerRoster.filter((s) => (makerMarks[s.id] || 'present') === 'present').length}</strong></span>
+                    <span className="a">Absent: <strong>{makerRoster.filter((s) => makerMarks[s.id] === 'absent').length}</strong></span>
+                    <span className="e">Excused: <strong>{makerRoster.filter((s) => makerMarks[s.id] === 'excused').length}</strong></span>
+                    <span>Time: <strong>{formatTime(tickNow)}</strong></span>
+                    {lastMarkedAt && <span>Last Saved: <strong>{formatTime(lastMarkedAt)}</strong></span>}
                   </div>
-
-                  <div className="mst-maker-bar">
-                    <div className="mst-maker-stats">
-                      <span>Roster: <strong>{makerRoster.length}</strong></span>
-                      <span className="p">Present: <strong>{makerRoster.filter((s) => (makerMarks[s.id] || 'present') === 'present').length}</strong></span>
-                      <span className="a">Absent: <strong>{makerRoster.filter((s) => makerMarks[s.id] === 'absent').length}</strong></span>
-                      <span className="e">Excused: <strong>{makerRoster.filter((s) => makerMarks[s.id] === 'excused').length}</strong></span>
-                    </div>
-                    <div className="mst-maker-bulk">
-                      <button type="button" className="mst-btn-light sm" onClick={() => handleBulkMakerStatus('present')}>Mark All Present</button>
-                      <button type="button" className="mst-btn-light sm" onClick={() => handleBulkMakerStatus('absent')}>Mark All Absent</button>
-                      <button type="button" className="mst-btn-light sm" onClick={() => handleBulkMakerStatus('excused')}>Mark All Excused</button>
-                    </div>
+                  <div className="mst-maker-bulk">
+                    <button type="button" className="mst-btn-light sm" onClick={() => handleBulkMakerStatus('present')}>Mark All Present</button>
+                    <button type="button" className="mst-btn-light sm" onClick={() => handleBulkMakerStatus('absent')}>Mark All Absent</button>
+                    <button type="button" className="mst-btn-light sm" onClick={() => handleBulkMakerStatus('excused')}>Mark All Excused</button>
                   </div>
+                </div>
 
-                  {makerLoading ? (
-                    <div className="mst-empty-box"><p>Loading discipline-scoped roster for {makerDate}...</p></div>
-                  ) : makerRoster.length === 0 ? (
-                    <div className="mst-empty-box">
-                      <p>No active students are enrolled in this discipline batch in {master.branchName} yet.</p>
+                {makerLoading ? (
+                  <div className="mst-empty-box"><p>Loading students for {makerDate}...</p></div>
+                ) : makerRoster.length === 0 ? (
+                  <div className="mst-empty-box">
+                    <p>No active students match the selected branch &amp; course filter.</p>
+                  </div>
+                ) : (
+                  <>
+                    <div className="mst-table-wrap">
+                      <table className="mst-table rra-mob-cards">
+                        <thead>
+                          <tr>
+                            <th>Student</th>
+                            <th>Academy ID</th>
+                            <th>Branch</th>
+                            <th>Course</th>
+                            <th>Attendance Mark</th>
+                            <th>Marked Time</th>
+                            <th>Remarks / Notes</th>
+                          </tr>
+                        </thead>
+                        <tbody>
+                          {makerRoster
+                            .filter((s) => {
+                              const q = makerSearch.trim().toLowerCase();
+                              if (!q) return true;
+                              return (
+                                String(s.fullName || '').toLowerCase().includes(q) ||
+                                String(s.academyId || '').toLowerCase().includes(q)
+                              );
+                            })
+                            .map((s) => (
+                              <tr key={s.id}>
+                                <td data-label="Student">
+                                  <div className="mst-stu-cell">
+                                    {s.photoUrl ? (
+                                      <img src={s.photoUrl} alt={s.fullName} />
+                                    ) : (
+                                      <span>{(s.fullName || 'S')[0].toUpperCase()}</span>
+                                    )}
+                                    <div><strong>{s.fullName}</strong></div>
+                                  </div>
+                                </td>
+                                <td data-label="Academy ID"><code>{s.academyId}</code></td>
+                                <td data-label="Branch"><small>{s.branchName || '—'}</small></td>
+                                <td data-label="Course"><small>{s.courses?.length ? s.courses.join(', ') : (s.enrolledCourse || 'General')}</small></td>
+                                <td data-label="Attendance" className="rra-mob-action-cell">
+                                  <div className="mst-att-btns">
+                                    {['present', 'absent', 'excused'].map((st) => (
+                                      <button
+                                        type="button"
+                                        key={st}
+                                        className={`mst-mark-btn ${st} ${makerMarks[s.id] === st ? 'on' : ''}`}
+                                        onClick={() => setMakerMarks((prev) => ({ ...prev, [s.id]: st }))}
+                                      >
+                                        {st}
+                                      </button>
+                                    ))}
+                                  </div>
+                                </td>
+                                <td data-label="Marked Time">
+                                  {s.markedAt ? (
+                                    <span className="mst-marked-time">{formatTime(s.markedAt)}</span>
+                                  ) : (
+                                    <small className="mst-muted">Not marked</small>
+                                  )}
+                                </td>
+                                <td data-label="Remarks">
+                                  <input
+                                    type="text"
+                                    className="mst-maker-note"
+                                    value={makerNotes[s.id] || ''}
+                                    onChange={(e) => setMakerNotes((prev) => ({ ...prev, [s.id]: e.target.value }))}
+                                    placeholder="Optional note..."
+                                  />
+                                </td>
+                              </tr>
+                            ))}
+                        </tbody>
+                      </table>
                     </div>
-                  ) : (
-                    <>
-                      <div className="mst-table-wrap">
-                        <table className="mst-table rra-mob-cards">
-                          <thead>
-                            <tr>
-                              <th>Student</th>
-                              <th>Academy ID</th>
-                              <th>Course</th>
-                              <th>Attendance Mark</th>
-                              <th>Remarks / Notes</th>
-                            </tr>
-                          </thead>
-                          <tbody>
-                            {makerRoster
-                              .filter((s) => {
-                                const q = makerSearch.trim().toLowerCase();
-                                if (!q) return true;
-                                return (
-                                  String(s.fullName || '').toLowerCase().includes(q) ||
-                                  String(s.academyId || '').toLowerCase().includes(q)
-                                );
-                              })
-                              .map((s) => (
-                                <tr key={s.id}>
-                                  <td data-label="Student">
-                                    <div className="mst-stu-cell">
-                                      {s.photoUrl ? (
-                                        <img src={s.photoUrl} alt={s.fullName} />
-                                      ) : (
-                                        <span>{(s.fullName || 'S')[0].toUpperCase()}</span>
-                                      )}
-                                      <div><strong>{s.fullName}</strong></div>
-                                    </div>
-                                  </td>
-                                  <td data-label="Academy ID"><code>{s.academyId}</code></td>
-                                  <td data-label="Course"><small>{s.enrolledCourse || 'Batch Member'}</small></td>
-                                  <td data-label="Attendance" className="rra-mob-action-cell">
-                                    <div className="mst-att-btns">
-                                      {['present', 'absent', 'excused'].map((st) => (
-                                        <button
-                                          type="button"
-                                          key={st}
-                                          className={`mst-mark-btn ${st} ${makerMarks[s.id] === st ? 'on' : ''}`}
-                                          onClick={() => setMakerMarks((prev) => ({ ...prev, [s.id]: st }))}
-                                        >
-                                          {st}
-                                        </button>
-                                      ))}
-                                    </div>
-                                  </td>
-                                  <td data-label="Remarks">
-                                    <input
-                                      type="text"
-                                      className="mst-maker-note"
-                                      value={makerNotes[s.id] || ''}
-                                      onChange={(e) => setMakerNotes((prev) => ({ ...prev, [s.id]: e.target.value }))}
-                                      placeholder="Optional note..."
-                                    />
-                                  </td>
-                                </tr>
-                              ))}
-                          </tbody>
-                        </table>
-                      </div>
 
-                      <div className="mst-maker-submit-row">
-                        <button type="submit" className="mst-btn-gold" disabled={makerSaving}>
-                          {makerSaving ? 'Saving Attendance...' : `Save Attendance (${makerDate})`}
-                        </button>
-                      </div>
-                    </>
-                  )}
-                </form>
-              )}
+                    <div className="mst-maker-submit-row">
+                      <button type="submit" className="mst-btn-gold" disabled={makerSaving}>
+                        {makerSaving ? 'Saving Attendance...' : `Save Attendance (${makerDate})`}
+                      </button>
+                    </div>
+                  </>
+                )}
+              </form>
             </div>
           )}
 
@@ -1026,14 +1115,25 @@ export default function MasterDashboard() {
                   <p className="mst-muted">No students registered in your branch yet.</p>
                 ) : (
                   <form className="mst-modal-form" onSubmit={handleSaveEvaluation}>
-                    <label>
-                      <span>Select Student *</span>
-                      <select value={evalForm.studentUserId} onChange={(e) => setEvalForm((f) => ({ ...f, studentUserId: e.target.value }))}>
-                        {students.map((s) => (
-                          <option key={s.id} value={s.id}>{s.fullName} ({s.academyId})</option>
-                        ))}
-                      </select>
-                    </label>
+                    <div className="mst-two-col">
+                      <label>
+                        <span>Select Student *</span>
+                        <select value={evalForm.studentUserId} onChange={(e) => setEvalForm((f) => ({ ...f, studentUserId: e.target.value }))}>
+                          {students.map((s) => (
+                            <option key={s.id} value={s.id}>{s.fullName} ({s.academyId})</option>
+                          ))}
+                        </select>
+                      </label>
+                      <label>
+                        <span>Course (Optional)</span>
+                        <select value={evalForm.courseName} onChange={(e) => setEvalForm((f) => ({ ...f, courseName: e.target.value }))}>
+                          <option value="">Overall / All Enrolled Courses</option>
+                          {COURSE_OPTIONS.map((c) => (
+                            <option key={c} value={c}>{c}</option>
+                          ))}
+                        </select>
+                      </label>
+                    </div>
                     <div className="mst-two-col">
                       <label><span>Stage Presence (1–10)</span><input type="number" min={1} max={10} value={evalForm.stagePresence} onChange={(e) => setEvalForm((f) => ({ ...f, stagePresence: e.target.value }))} /></label>
                       <label><span>Discipline (1–10)</span><input type="number" min={1} max={10} value={evalForm.discipline} onChange={(e) => setEvalForm((f) => ({ ...f, discipline: e.target.value }))} /></label>
@@ -1135,29 +1235,71 @@ export default function MasterDashboard() {
           )}
 
           {activeTab === 'settings' && (
-            <div className="mst-settings-grid">
+            <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
               <div className="mst-card">
-                <h2 className="mst-right-h">Master Account Details</h2>
-                <div className="mst-detail-rows">
-                  <div><span>Academy ID</span><strong>{master.academyId}</strong></div>
-                  <div><span>Full Name</span><strong>{master.fullName}</strong></div>
-                  <div><span>Branch</span><strong>{master.branchName || 'Central'}</strong></div>
-                  <div><span>Specialization</span><strong>{master.specialization}</strong></div>
-                  <div><span>Mobile</span><strong>{master.mobileNumber}</strong></div>
-                  <div><span>Email</span><strong>{master.email || '—'}</strong></div>
+                <div className="mst-card-head">
+                  <h2>Digital Master Identity Card</h2>
+                  <button type="button" className="mst-btn-gold sm" onClick={() => window.print()}>Print ID Card</button>
+                </div>
+                <div className="stu-digital-id">
+                  <div className="stu-id-banner">
+                    <img src={site.logo} alt="Rock Rajesh Academy" />
+                    <div><strong>ROCK RAJESH ACADEMY</strong><span>Master / Instructor Identity Card</span></div>
+                  </div>
+                  <div className="stu-id-body">
+                    {master.photoUrl ? (
+                      <img src={master.photoUrl} alt={master.fullName} className="stu-id-photo" />
+                    ) : (
+                      <div className="stu-id-photo placeholder">{(master.fullName || 'M')[0].toUpperCase()}</div>
+                    )}
+                    <div className="stu-id-fields">
+                      <h3>{master.fullName}</h3>
+                      <div className="stu-id-code-badge">{master.academyId}</div>
+                      <p><strong>Branch:</strong> {master.branchName || 'Central'}</p>
+                      <p><strong>Specialization:</strong> {master.specialization}</p>
+                      <p><strong>Mobile:</strong> {master.mobileNumber}</p>
+                      <p><strong>Blood Group:</strong> {master.bloodGroup || '—'}</p>
+                      <p><strong>Status:</strong> <span className={`stu-st st-${master.status}`}>{master.status}</span></p>
+                    </div>
+                    <div className="stu-qr-box" aria-label={`QR Code for ${master.academyId}`}>
+                      {masterQrUrl ? (
+                        <img src={masterQrUrl} alt={`QR Code ${master.academyId}`} className="stu-qr-img" />
+                      ) : (
+                        <div className="stu-qr-img" style={{ display: 'grid', placeItems: 'center', fontSize: '0.72rem', color: '#475569' }}>
+                          Generating QR...
+                        </div>
+                      )}
+                      <small>{master.academyId}</small>
+                    </div>
+                  </div>
                 </div>
               </div>
 
-              <div className="mst-card">
-                <h2 className="mst-right-h">Reset Password</h2>
-                <form className="mst-modal-form" onSubmit={handlePasswordSubmit} noValidate>
-                  <label><span>Current Password</span><input type="password" value={pwForm.currentPassword} onChange={(e) => setPwForm((f) => ({ ...f, currentPassword: e.target.value }))} /></label>
-                  <label><span>New Password</span><input type="password" value={pwForm.newPassword} onChange={(e) => setPwForm((f) => ({ ...f, newPassword: e.target.value }))} /></label>
-                  <label><span>Confirm New Password</span><input type="password" value={pwForm.confirmPassword} onChange={(e) => setPwForm((f) => ({ ...f, confirmPassword: e.target.value }))} /></label>
-                  {pwState.error && <div className="mst-err-banner">{pwState.error}</div>}
-                  {pwState.success && <div className="mst-ok-banner">{pwState.success}</div>}
-                  <button type="submit" className="mst-btn-gold" disabled={pwState.loading}>{pwState.loading ? 'Updating...' : 'Update Password'}</button>
-                </form>
+              <div className="mst-settings-grid">
+                <div className="mst-card">
+                  <h2 className="mst-right-h">Master Account Details</h2>
+                  <div className="mst-detail-rows">
+                    <div><span>Academy ID</span><strong>{master.academyId}</strong></div>
+                    <div><span>Full Name</span><strong>{master.fullName}</strong></div>
+                    <div><span>Branch</span><strong>{master.branchName || 'Central'}</strong></div>
+                    <div><span>Specialization</span><strong>{master.specialization}</strong></div>
+                    <div><span>Mobile</span><strong>{master.mobileNumber}</strong></div>
+                    <div><span>Blood Group</span><strong>{master.bloodGroup || '—'}</strong></div>
+                    <div><span>Email</span><strong>{master.email || '—'}</strong></div>
+                  </div>
+                </div>
+
+                <div className="mst-card">
+                  <h2 className="mst-right-h">Reset Password</h2>
+                  <form className="mst-modal-form" onSubmit={handlePasswordSubmit} noValidate>
+                    <label><span>Current Password</span><PasswordInput value={pwForm.currentPassword} onChange={(e) => setPwForm((f) => ({ ...f, currentPassword: e.target.value }))} /></label>
+                    <label><span>New Password</span><PasswordInput value={pwForm.newPassword} onChange={(e) => setPwForm((f) => ({ ...f, newPassword: e.target.value }))} /></label>
+                    <label><span>Confirm New Password</span><PasswordInput value={pwForm.confirmPassword} onChange={(e) => setPwForm((f) => ({ ...f, confirmPassword: e.target.value }))} /></label>
+                    {pwState.error && <div className="mst-err-banner">{pwState.error}</div>}
+                    {pwState.success && <div className="mst-ok-banner">{pwState.success}</div>}
+                    <button type="submit" className="mst-btn-gold" disabled={pwState.loading}>{pwState.loading ? 'Updating...' : 'Update Password'}</button>
+                  </form>
+                </div>
               </div>
             </div>
           )}
