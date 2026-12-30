@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import QRCode from 'qrcode';
 import Icon from './Icon.jsx';
+import { summarizeAwards } from '../utils/awardsSummary.js';
 
 function formatInspectorDate(iso) {
   if (!iso) return '—';
@@ -101,7 +102,8 @@ export default function StudentProfileInspector({
   const latestEval = data.evaluations?.latest || null;
   const invoices = data.fees?.invoices || [];
   const awards = data.awards || [];
-  const awardsSummary = data.awardsSummary || { totalCount: 0, giftsCount: 0 };
+  const awardStats = summarizeAwards(awards);
+  const awardsSummary = data.awardsSummary || { totalCount: awardStats.totalCount, giftsCount: awardStats.giftsCount };
 
   const statusMeta =
     profile.status === 'active'
@@ -209,14 +211,15 @@ export default function StudentProfileInspector({
                     {profile.guardianRel ? ` (${profile.guardianRel})` : ''}
                   </strong>
                 </div>
-                <div>
-                  <span>Contact Number</span>
-                  <strong>
-                    : {profile.mobileNumber}
-                    {profile.altMobile ? ` / ${profile.altMobile}` : ''}
-                  </strong>
-                </div>
-                <div><span>Address</span><strong>: {profile.address || 'Not provided'}</strong></div>
+                  <div>
+                    <span>Contact Number</span>
+                    <strong>
+                      : {profile.mobileNumber}
+                      {profile.altMobile ? ` / ${profile.altMobile}` : ''}
+                    </strong>
+                  </div>
+                  <div><span>Blood Group</span><strong>: {profile.bloodGroup || 'Not specified'}</strong></div>
+                  <div><span>Address</span><strong>: {profile.address || 'Not provided'}</strong></div>
               </div>
             </div>
           </div>
@@ -413,6 +416,24 @@ export default function StudentProfileInspector({
               <span className="spi-badge-ico"><Icon name="trophy" size={14} /></span>
               <h4>Awards &amp; Gifts Received</h4>
             </div>
+            <div className="rra-award-stats-strip">
+              <div className="rra-award-stat attended">
+                <span>Attended</span>
+                <strong>{awardStats.attendedCount}</strong>
+              </div>
+              <div className="rra-award-stat won">
+                <span>Won</span>
+                <strong>{awardStats.wonCount}</strong>
+              </div>
+              <div className="rra-award-stat gifts">
+                <span>Gifts / Shawls</span>
+                <strong>{awardStats.giftsCount}</strong>
+              </div>
+              <div className="rra-award-stat certs">
+                <span>Certificates</span>
+                <strong>{awardStats.certificatesCount}</strong>
+              </div>
+            </div>
             <div className="spi-awards-body">
               {awards.length === 0 ? (
                 <div className="spi-empty-panel" style={{ flex: 1 }}>
@@ -496,8 +517,8 @@ export default function StudentProfileInspector({
             <div className="spi-fstat green">
               <div className="spi-fstat-ico"><Icon name="star" size={18} /></div>
               <div>
-                <small>Awards</small>
-                <strong>{awardsSummary.totalCount}</strong>
+                <small>Attended / Won</small>
+                <strong>{awardStats.attendedCount} / {awardStats.wonCount}</strong>
               </div>
             </div>
             <div className="spi-fstat rose">

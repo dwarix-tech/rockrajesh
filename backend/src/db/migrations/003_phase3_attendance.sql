@@ -15,8 +15,7 @@ CREATE TABLE IF NOT EXISTS master_attendance (
   punch_out_at TIMESTAMPTZ,
   total_minutes INTEGER NOT NULL DEFAULT 0,
   notes TEXT,
-  created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
-  UNIQUE (master_user_id, work_date)
+  created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
 );
 
 CREATE INDEX IF NOT EXISTS idx_master_attendance_branch_date

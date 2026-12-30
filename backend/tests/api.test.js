@@ -1120,4 +1120,109 @@ test('Phase 1: migrations, branches seed, concurrency-safe IDs, multi-identifier
   assert.equal(editedProfile.fees.plan.cycleDay, 5);
   assert.equal(editedProfile.awards.length, 1);
   assert.equal(editedProfile.awards[0].eventName, 'Andhra Natyam Utsav');
+
+  // Blood group + Photo upload via FormData on Direct Student & Master Entry
+  const directStuFd = new FormData();
+  directStuFd.append('branch_id', String(byName['Pulla'].id));
+  directStuFd.append('full_name', 'Blood Group Student');
+  directStuFd.append('mobile_number', '9333322211');
+  directStuFd.append('password', 'StudentPass@1');
+  directStuFd.append('blood_group', 'O+');
+  directStuFd.append('courses', 'Kuchipudi,Bharatanatyam');
+  directStuFd.append('photo', new Blob([Buffer.from('fake-img')], { type: 'image/jpeg' }), 'stu.jpg');
+
+  const directStuPhotoRes = await fetch(`${baseUrl}/api/admin/students/direct`, {
+    method: 'POST',
+    headers: { Cookie: adminCookie },
+    body: directStuFd,
+  });
+  assert.equal(directStuPhotoRes.status, 201);
+  const directStuPhotoBody = await directStuPhotoRes.json();
+  assert.equal(directStuPhotoBody.user.bloodGroup, 'O+');
+  assert.ok(directStuPhotoBody.user.photoUrl);
+
+  const directMstFd = new FormData();
+  directMstFd.append('branch_id', String(byName['Pulla'].id));
+  directMstFd.append('full_name', 'Blood Group Master');
+  directMstFd.append('mobile_number', '9333322212');
+  directMstFd.append('password', 'MasterPass@1');
+  directMstFd.append('specialization', 'Kuchipudi');
+  directMstFd.append('blood_group', 'AB+');
+  directMstFd.append('photo', new Blob([Buffer.from('fake-img')], { type: 'image/jpeg' }), 'mst.jpg');
+
+  const directMstPhotoRes = await fetch(`${baseUrl}/api/admin/masters/direct`, {
+    method: 'POST',
+    headers: { Cookie: adminCookie },
+    body: directMstFd,
+  });
+  assert.equal(directMstPhotoRes.status, 201);
+  const directMstPhotoBody = await directMstPhotoRes.json();
+  assert.equal(directMstPhotoBody.user.bloodGroup, 'AB+');
+  assert.ok(directMstPhotoBody.user.photoUrl);
+
+  // Multiple punch-in / punch-out sessions per day for Master
+  const secondPunchIn = await fetch(`${baseUrl}/api/master/attendance/punch-in`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', Cookie: masterSessionCookie },
+    body: JSON.stringify({}),
+  });
+  assert.equal(secondPunchIn.status, 201);
+  const secondPunchOut = await fetch(`${baseUrl}/api/master/attendance/punch-out`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', Cookie: masterSessionCookie },
+    body: JSON.stringify({}),
+  });
+  assert.equal(secondPunchOut.status, 200);
+
+  // Universal Master Student Attendance across ALL branches & ALL courses
+  const uniRosterRes = await fetch(
+    `${baseUrl}/api/master/attendance/roster?branchId=ALL&course=ALL&date=2026-12-30`,
+    { headers: { Cookie: masterSessionCookie } }
+  );
+  assert.equal(uniRosterRes.status, 200);
+  const uniRosterBody = await uniRosterRes.json();
+  assert.ok(uniRosterBody.students.some((s) => s.id === directStuPhotoBody.user.id));
+
+  const uniMarkRes = await fetch(`${baseUrl}/api/master/attendance/mark`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', Cookie: masterSessionCookie },
+    body: JSON.stringify({
+      attendanceDate: '2026-12-30',
+      branchId: 'ALL',
+      course: 'ALL',
+      entries: [{ studentUserId: directStuPhotoBody.user.id, status: 'present', courseName: 'Kuchipudi' }],
+    }),
+  });
+  assert.equal(uniMarkRes.status, 201);
+  const uniMarkBody = await uniMarkRes.json();
+  assert.equal(uniMarkBody.savedCount, 1);
+
+  // Course-wise evaluation & multi-course progress card verification
+  const courseEvalRes = await fetch(`${baseUrl}/api/admin/evaluations`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', Cookie: adminCookie },
+    body: JSON.stringify({
+      studentUserId: directStuPhotoBody.user.id,
+      courseName: 'Kuchipudi',
+      stagePresence: 9,
+      discipline: 10,
+      expressions: 9,
+      confidence: 9,
+      uniformCompliance: 10,
+      deductions: 0,
+      notes: 'Great Kuchipudi posture',
+    }),
+  });
+  assert.equal(courseEvalRes.status, 201);
+
+  const multiCardRes = await fetch(`${baseUrl}/api/students/${directStuPhotoBody.user.id}/progress-card`, {
+    headers: { Cookie: adminCookie },
+  });
+  assert.equal(multiCardRes.status, 200);
+  const multiCardBody = await multiCardRes.json();
+  assert.equal(multiCardBody.courseProgress.length, 2);
+  const kuchipudiProg = multiCardBody.courseProgress.find((c) => c.courseName === 'Kuchipudi');
+  assert.ok(kuchipudiProg);
+  assert.equal(kuchipudiProg.overallScore, 94);
+  assert.equal(kuchipudiProg.grade, 'A+');
 });

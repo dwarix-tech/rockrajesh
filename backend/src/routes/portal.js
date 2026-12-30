@@ -17,7 +17,7 @@ export function createPortalRouter(pool) {
 
       const userRes = await pool.query(
         `SELECT u.id, u.academy_id, u.role, u.branch_id, u.full_name, u.mobile_number,
-                u.email, u.photo_url, u.status, u.created_at,
+                u.email, u.photo_url, u.blood_group, u.status, u.created_at,
                 b.name AS branch_name, b.base_code AS branch_code,
                 sp.gender, sp.date_of_birth, sp.guardian_name, sp.guardian_rel,
                 sp.alt_mobile, sp.address, sp.joining_date
@@ -150,6 +150,7 @@ export function createPortalRouter(pool) {
           mobileNumber: student.mobile_number,
           email: student.email,
           photoUrl: student.photo_url,
+          bloodGroup: student.blood_group ?? null,
           status: student.status,
           gender: student.gender,
           dateOfBirth: student.date_of_birth,

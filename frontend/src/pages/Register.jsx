@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
 import { branches as fallbackBranches } from '../data/siteData.js';
-import { SPECIALIZATION_GROUPS } from '../data/specializations.js';
+import { BLOOD_GROUP_OPTIONS, SPECIALIZATION_GROUPS } from '../data/specializations.js';
 import { apiFetch } from '../api/client.js';
 import { usePageTitle } from '../hooks.js';
 import Icon from '../components/Icon.jsx';
@@ -22,6 +22,7 @@ const emptyForm = {
   address: '',
   joining_date: '',
   specialization: '',
+  blood_group: '',
 };
 
 const FALLBACK_BRANCH_OPTIONS = fallbackBranches.map((b, idx) => ({
@@ -127,6 +128,7 @@ export default function Register() {
       payload.append('mobile_number', form.mobile_number.trim());
       payload.append('password', form.password);
       if (form.email.trim()) payload.append('email', form.email.trim());
+      if (form.blood_group) payload.append('blood_group', form.blood_group);
       if (form.joining_date) payload.append('joining_date', form.joining_date);
 
       if (regType === 'student') {
@@ -288,6 +290,14 @@ export default function Register() {
                 </Field>
                 <Field id="email" error={errors.email} label="Email (optional)">
                   <input id="email" type="email" value={form.email} onChange={set('email')} placeholder="name@example.com" />
+                </Field>
+                <Field id="blood_group" error={errors.blood_group} label="Blood Group">
+                  <select id="blood_group" value={form.blood_group} onChange={set('blood_group')}>
+                    <option value="">Select blood group</option>
+                    {BLOOD_GROUP_OPTIONS.map((bg) => (
+                      <option key={bg} value={bg}>{bg}</option>
+                    ))}
+                  </select>
                 </Field>
                 <Field id="password" error={errors.password} label="Create Password *">
                   <PasswordInput id="password" value={form.password} onChange={set('password')} placeholder="Minimum 6 characters" />

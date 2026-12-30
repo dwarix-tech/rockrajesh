@@ -1,9 +1,16 @@
 export const MOBILE_RE = /^[6-9]\d{9}$/;
 export const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+export const VALID_BLOOD_GROUPS = new Set(['A+', 'A-', 'B+', 'B-', 'AB+', 'AB-', 'O+', 'O-']);
 
 export function cleanOptionalText(val) {
   const s = String(val ?? '').trim();
   return s ? s : null;
+}
+
+export function cleanBloodGroup(val) {
+  const s = String(val ?? '').trim().toUpperCase();
+  if (!s) return null;
+  return VALID_BLOOD_GROUPS.has(s) ? s : null;
 }
 
 export function cleanOptionalDate(val) {
@@ -26,6 +33,7 @@ export function serializeUser(row, profile = null) {
     email: row.email ?? null,
     photoUrl: row.photo_url ?? null,
     photoPublicId: row.photo_public_id ?? null,
+    bloodGroup: row.blood_group ?? null,
     status: row.status,
     lastLoginAt: row.last_login_at ?? null,
     createdAt: row.created_at ?? null,

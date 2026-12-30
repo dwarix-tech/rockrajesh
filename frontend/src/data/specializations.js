@@ -28,3 +28,5 @@ export const COURSE_OPTIONS = [
   'Stage & Film Acting',
   'Shotokan Karate',
 ];
+
+export const BLOOD_GROUP_OPTIONS = ['A+', 'A-', 'B+', 'B-', 'AB+', 'AB-', 'O+', 'O-'];

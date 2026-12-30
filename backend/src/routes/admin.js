@@ -18,9 +18,9 @@ import { applyStudentEnrollmentSetup, createAdminPhase2Router, normalizeCoursesI
 
 const ADMIN_PROVISION_ROLES = new Set(['branch_admin', 'super_admin']);
 
-export function createAdminRouter(pool) {
+export function createAdminRouter(pool, upload = null, photoService = null) {
   const router = Router();
-  router.use(createAdminPhase2Router(pool));
+  router.use(createAdminPhase2Router(pool, upload, photoService));
 
   // Isolated admin login: only super_admin and branch_admin
   router.post('/login', async (req, res, next) => {
@@ -93,7 +93,7 @@ export function createAdminRouter(pool) {
 
       const membersRes = await pool.query(
         `SELECT u.id, u.academy_id, u.role, u.branch_id, u.full_name, u.mobile_number,
-                u.email, u.photo_url, u.status, u.last_login_at, u.created_at,
+                u.email, u.photo_url, u.blood_group, u.status, u.last_login_at, u.created_at,
                 b.name AS branch_name, b.base_code AS branch_code,
                 sp.gender, sp.alt_mobile, sp.guardian_name, sp.guardian_rel, sp.date_of_birth, sp.address, sp.joining_date,
                 mp.specialization, mp.monthly_salary, mp.joining_date AS master_joining_date,
@@ -201,7 +201,7 @@ export function createAdminRouter(pool) {
       if (isSuperAdmin) {
         const adminsRes = await pool.query(
           `SELECT u.id, u.academy_id, u.role, u.branch_id, u.full_name, u.mobile_number,
-                  u.email, u.status, u.last_login_at, u.created_at,
+                  u.email, u.blood_group, u.status, u.last_login_at, u.created_at,
                   b.name AS branch_name, b.base_code AS branch_code
            FROM users u
            LEFT JOIN branches b ON b.id = u.branch_id

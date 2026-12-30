@@ -82,7 +82,7 @@ export async function buildStudentProgressCard(pool, actorUser, studentId, { inc
 
   const studentRes = await pool.query(
     `SELECT u.id, u.academy_id, u.role, u.branch_id, u.full_name, u.mobile_number, u.email,
-            u.photo_url, u.status, u.created_at,
+            u.photo_url, u.blood_group, u.status, u.created_at,
             b.name AS branch_name, b.base_code AS branch_base_code,
             sp.gender, sp.date_of_birth, sp.guardian_name, sp.guardian_rel,
             sp.alt_mobile, sp.address, sp.joining_date
@@ -226,21 +226,45 @@ export async function buildStudentProgressCard(pool, actorUser, studentId, { inc
     ratePct: c.totalSessions > 0 ? Math.round(((c.presentCount + c.excusedCount) / c.totalSessions) * 100) : 0,
   }));
 
+  const evalScore = (ev) => {
+    if (!ev) return null;
+    const avg =
+      (Number(ev.stage_presence || 0) +
+        Number(ev.expressions || 0) +
+        Number(ev.confidence || 0) +
+        Number(ev.discipline || 0) +
+        Number(ev.uniform_compliance || 0)) /
+      5;
+    return Math.max(0, Math.min(100, Math.round(avg * 10 - Number(ev.deductions || 0))));
+  };
+
   // Evaluations & skills
   const latestEvaluation = evaluationsRes.rows[0] || null;
   const skills = buildSkillsBreakdown(latestEvaluation);
-  let overallScore = null;
-  if (latestEvaluation) {
-    const avg =
-      (Number(latestEvaluation.stage_presence || 0) +
-        Number(latestEvaluation.expressions || 0) +
-        Number(latestEvaluation.confidence || 0) +
-        Number(latestEvaluation.discipline || 0) +
-        Number(latestEvaluation.uniform_compliance || 0)) /
-      5;
-    overallScore = Math.max(0, Math.min(100, Math.round(avg * 10 - Number(latestEvaluation.deductions || 0))));
-  }
+  const overallScore = evalScore(latestEvaluation);
   const grade = computeGrade(overallScore);
+
+  const courseProgress = enrollmentsRes.rows.map((en) => {
+    const attMatch = byCourse.find(
+      (c) => String(c.courseName || '').trim().toLowerCase() === String(en.course_name || '').trim().toLowerCase()
+    );
+    const courseEval = evaluationsRes.rows.find(
+      (ev) => ev.course_name && String(ev.course_name).trim().toLowerCase() === String(en.course_name || '').trim().toLowerCase()
+    );
+    const score = evalScore(courseEval);
+    return {
+      courseName: en.course_name,
+      status: en.status,
+      enrolledAt: en.enrolled_at,
+      masterName: en.master_name || null,
+      totalSessions: attMatch?.totalSessions || 0,
+      presentCount: attMatch?.presentCount || 0,
+      absentCount: attMatch?.absentCount || 0,
+      ratePct: attMatch?.ratePct ?? 0,
+      overallScore: score,
+      grade: computeGrade(score),
+    };
+  });
 
   // Awards & Honors counts
   const awards = awardsRes.rows.map((a) => ({
@@ -332,6 +356,7 @@ export async function buildStudentProgressCard(pool, actorUser, studentId, { inc
       altMobile: student.alt_mobile,
       email: student.email,
       photoUrl: student.photo_url,
+      bloodGroup: student.blood_group ?? null,
       status: student.status,
       branchId: student.branch_id,
       branchName: student.branch_name || 'Main Branch',
@@ -360,6 +385,7 @@ export async function buildStudentProgressCard(pool, actorUser, studentId, { inc
       endTime: b.end_time,
       masterName: b.master_name,
     })),
+    courseProgress,
     attendance: {
       totalSessions,
       attendedCount,
@@ -384,6 +410,7 @@ export async function buildStudentProgressCard(pool, actorUser, studentId, { inc
         : null,
       evaluationHistory: evaluationsRes.rows.map((ev) => ({
         id: ev.id,
+        courseName: ev.course_name || null,
         stagePresence: ev.stage_presence,
         discipline: ev.discipline,
         expressions: ev.expressions,

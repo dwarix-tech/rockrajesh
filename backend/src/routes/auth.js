@@ -6,6 +6,7 @@ import { generateAcademyId } from '../utils/academyId.js';
 import { buildWhatsAppLink, registrationSubmittedMessage } from '../services/whatsapp.js';
 import {
   checkDuplicates,
+  cleanBloodGroup,
   cleanOptionalDate,
   cleanOptionalText,
   findBranchById,
@@ -69,12 +70,13 @@ export function createAuthRouter(pool, upload, photoService) {
           role: fixedRole,
         });
 
+        const bloodGroup = cleanBloodGroup(body.blood_group ?? body.bloodGroup);
         const userRes = await client.query(
           `INSERT INTO users (
              academy_id, role, branch_id, full_name, mobile_number, email,
-             password_hash, photo_url, photo_public_id, status
-           ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, 'pending_approval')
-           RETURNING id, academy_id, role, branch_id, full_name, mobile_number, email, photo_url, photo_public_id, status, created_at`,
+             password_hash, photo_url, photo_public_id, blood_group, status
+           ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, 'pending_approval')
+           RETURNING id, academy_id, role, branch_id, full_name, mobile_number, email, photo_url, photo_public_id, blood_group, status, created_at`,
           [
             academyId,
             fixedRole,
@@ -85,6 +87,7 @@ export function createAuthRouter(pool, upload, photoService) {
             passwordHash,
             uploaded.photoUrl,
             uploaded.photoPublicId,
+            bloodGroup,
           ]
         );
         const userRow = userRes.rows[0];
@@ -237,7 +240,7 @@ export function createAuthRouter(pool, upload, photoService) {
     try {
       const result = await pool.query(
         `SELECT u.id, u.academy_id, u.role, u.branch_id, u.full_name, u.mobile_number,
-                u.email, u.photo_url, u.photo_public_id, u.status, u.created_at,
+                u.email, u.photo_url, u.photo_public_id, u.blood_group, u.status, u.created_at,
                 b.name AS branch_name, b.base_code AS branch_code
          FROM users u
          LEFT JOIN branches b ON b.id = u.branch_id

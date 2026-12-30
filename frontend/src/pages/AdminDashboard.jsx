@@ -8,7 +8,7 @@ import {
   logoutSession,
 } from '../api/client.js';
 import { site } from '../data/siteData.js';
-import { COURSE_OPTIONS, SPECIALIZATION_GROUPS } from '../data/specializations.js';
+import { BLOOD_GROUP_OPTIONS, COURSE_OPTIONS, SPECIALIZATION_GROUPS } from '../data/specializations.js';
 import { usePageTitle } from '../hooks.js';
 import Icon from '../components/Icon.jsx';
 import PasswordInput from '../components/PasswordInput.jsx';
@@ -30,6 +30,7 @@ const emptyDirectMaster = {
   full_name: '',
   mobile_number: '',
   email: '',
+  blood_group: '',
   password: '',
   specialization: '',
   monthly_salary: '',
@@ -41,6 +42,7 @@ const emptyDirectStudent = {
   full_name: '',
   mobile_number: '',
   email: '',
+  blood_group: '',
   password: '',
   guardian_name: '',
   guardian_rel: 'Father',
@@ -108,11 +110,15 @@ export default function AdminDashboard({ initialTab = 'dashboard' }) {
   // Module 1: Direct Entry & Re-Enrollment
   const [directModalOpen, setDirectModalOpen] = useState(false);
   const [directForm, setDirectForm] = useState(emptyDirectStudent);
+  const [directPhoto, setDirectPhoto] = useState(null);
+  const [directPhotoFile, setDirectPhotoFile] = useState(null);
   const [directErr, setDirectErr] = useState('');
   const [directBusy, setDirectBusy] = useState(false);
 
   const [directMasterModalOpen, setDirectMasterModalOpen] = useState(false);
   const [directMasterForm, setDirectMasterForm] = useState(emptyDirectMaster);
+  const [directMasterPhoto, setDirectMasterPhoto] = useState(null);
+  const [directMasterPhotoFile, setDirectMasterPhotoFile] = useState(null);
   const [directMasterErr, setDirectMasterErr] = useState('');
   const [directMasterBusy, setDirectMasterBusy] = useState(false);
 
@@ -422,20 +428,45 @@ export default function AdminDashboard({ initialTab = 'dashboard' }) {
     }
   };
 
+  const handleDirectPhotoPick = (setPreview, setFile) => (e) => {
+    const file = e.target.files && e.target.files[0];
+    if (!file) return;
+    setFile(file);
+    const reader = new FileReader();
+    reader.onload = () => setPreview(reader.result);
+    reader.readAsDataURL(file);
+  };
+
   const handleCreateDirectStudent = async (e) => {
     e.preventDefault();
     setDirectErr('');
     setDirectBusy(true);
     try {
+      const payload = new FormData();
+      payload.append('branch_id', String(directForm.branch_id || selectedBranchId || dashboard?.branches?.[0]?.id || ''));
+      payload.append('full_name', directForm.full_name.trim());
+      payload.append('mobile_number', directForm.mobile_number.trim());
+      payload.append('password', directForm.password);
+      if (directForm.email.trim()) payload.append('email', directForm.email.trim());
+      if (directForm.blood_group) payload.append('blood_group', directForm.blood_group);
+      if (directForm.guardian_name.trim()) payload.append('guardian_name', directForm.guardian_name.trim());
+      if (directForm.guardian_rel) payload.append('guardian_rel', directForm.guardian_rel);
+      if (directForm.joining_date) payload.append('joining_date', directForm.joining_date);
+      payload.append('courses', (directForm.courses || []).join(','));
+      if (directForm.custom_monthly_fee !== '') payload.append('custom_monthly_fee', directForm.custom_monthly_fee);
+      payload.append('sibling_concession', directForm.sibling_concession || '0');
+      payload.append('initial_advance_paid', directForm.initial_advance_paid ? 'true' : 'false');
+      payload.append('payment_method', directForm.payment_method || 'Cash');
+      if (directPhotoFile) payload.append('photo', directPhotoFile);
+
       const res = await apiFetch('/api/admin/students/direct', {
         method: 'POST',
-        body: {
-          ...directForm,
-          branch_id: directForm.branch_id || selectedBranchId || dashboard?.branches?.[0]?.id,
-        },
+        body: payload,
       });
       setDirectModalOpen(false);
       setDirectForm(emptyDirectStudent);
+      setDirectPhoto(null);
+      setDirectPhotoFile(null);
       setToastMsg({
         text: `Enrolled ${res.user?.fullName} (${res.user?.academyId}).`,
         whatsappUrl: res.whatsappUrl || '',
@@ -453,15 +484,26 @@ export default function AdminDashboard({ initialTab = 'dashboard' }) {
     setDirectMasterErr('');
     setDirectMasterBusy(true);
     try {
+      const payload = new FormData();
+      payload.append('branch_id', String(directMasterForm.branch_id || selectedBranchId || dashboard?.branches?.[0]?.id || ''));
+      payload.append('full_name', directMasterForm.full_name.trim());
+      payload.append('mobile_number', directMasterForm.mobile_number.trim());
+      payload.append('password', directMasterForm.password);
+      if (directMasterForm.email.trim()) payload.append('email', directMasterForm.email.trim());
+      if (directMasterForm.blood_group) payload.append('blood_group', directMasterForm.blood_group);
+      if (directMasterForm.specialization) payload.append('specialization', directMasterForm.specialization);
+      if (directMasterForm.monthly_salary !== '') payload.append('monthly_salary', directMasterForm.monthly_salary);
+      if (directMasterForm.joining_date) payload.append('joining_date', directMasterForm.joining_date);
+      if (directMasterPhotoFile) payload.append('photo', directMasterPhotoFile);
+
       const res = await apiFetch('/api/admin/masters/direct', {
         method: 'POST',
-        body: {
-          ...directMasterForm,
-          branch_id: directMasterForm.branch_id || selectedBranchId || dashboard?.branches?.[0]?.id,
-        },
+        body: payload,
       });
       setDirectMasterModalOpen(false);
       setDirectMasterForm(emptyDirectMaster);
+      setDirectMasterPhoto(null);
+      setDirectMasterPhotoFile(null);
       setToastMsg({
         text: `Direct Master created: ${res.user?.fullName} (${res.user?.academyId}).`,
         whatsappUrl: '',
@@ -493,6 +535,7 @@ export default function AdminDashboard({ initialTab = 'dashboard' }) {
       full_name: p.fullName || '',
       mobile_number: p.mobileNumber || '',
       email: p.email || '',
+      blood_group: p.bloodGroup || '',
       gender: p.gender || '',
       date_of_birth: toDateVal(p.dateOfBirth),
       guardian_name: p.guardianName || '',
@@ -519,6 +562,7 @@ export default function AdminDashboard({ initialTab = 'dashboard' }) {
           prev && prev.id === p.id
             ? {
                 ...prev,
+                blood_group: fp.bloodGroup || prev.blood_group || '',
                 gender: fp.gender || '',
                 date_of_birth: toDateVal(fp.dateOfBirth),
                 guardian_name: fp.guardianName || '',
@@ -622,6 +666,7 @@ export default function AdminDashboard({ initialTab = 'dashboard' }) {
       full_name: row.fullName || '',
       mobile_number: row.mobileNumber || '',
       email: row.email || '',
+      blood_group: row.bloodGroup || '',
       specialization: row.specialization || '',
       monthly_salary: row.monthlySalary != null ? String(row.monthlySalary) : '',
       joining_date: row.joiningDate ? String(row.joiningDate).slice(0, 10) : '',
@@ -641,6 +686,7 @@ export default function AdminDashboard({ initialTab = 'dashboard' }) {
         fullName: editMasterForm.full_name,
         mobileNumber: editMasterForm.mobile_number,
         email: editMasterForm.email,
+        bloodGroup: editMasterForm.blood_group,
         specialization: editMasterForm.specialization,
         monthlySalary: editMasterForm.monthly_salary,
         joiningDate: editMasterForm.joining_date,
@@ -1260,6 +1306,8 @@ export default function AdminDashboard({ initialTab = 'dashboard' }) {
               onClear={clearSelectedStudent}
               onAddStudent={() => {
                 setDirectErr('');
+                setDirectPhoto(null);
+                setDirectPhotoFile(null);
                 setDirectForm({
                   ...emptyDirectStudent,
                   branch_id: selectedBranchId || String(dashboard?.branches?.[0]?.id || ''),
@@ -1288,6 +1336,8 @@ export default function AdminDashboard({ initialTab = 'dashboard' }) {
                     className="adm-btn-gold"
                     onClick={() => {
                       setDirectErr('');
+                      setDirectPhoto(null);
+                      setDirectPhotoFile(null);
                       setDirectForm({
                         ...emptyDirectStudent,
                         branch_id: selectedBranchId || String(dashboard?.branches?.[0]?.id || ''),
@@ -1303,6 +1353,8 @@ export default function AdminDashboard({ initialTab = 'dashboard' }) {
                       className="adm-btn-gold"
                       onClick={() => {
                         setDirectMasterErr('');
+                        setDirectMasterPhoto(null);
+                        setDirectMasterPhotoFile(null);
                         setDirectMasterForm({
                           ...emptyDirectMaster,
                           branch_id: selectedBranchId || String(dashboard?.branches?.[0]?.id || ''),
@@ -1413,6 +1465,8 @@ export default function AdminDashboard({ initialTab = 'dashboard' }) {
                           className="adm-btn-gold sm"
                           onClick={() => {
                             setDirectMasterErr('');
+                            setDirectMasterPhoto(null);
+                            setDirectMasterPhotoFile(null);
                             setDirectMasterForm({
                               ...emptyDirectMaster,
                               branch_id: selectedBranchId || String(dashboard?.branches?.[0]?.id || ''),
@@ -2106,6 +2160,8 @@ export default function AdminDashboard({ initialTab = 'dashboard' }) {
                         type="button"
                         onClick={() => {
                           setDirectMasterErr('');
+                          setDirectMasterPhoto(null);
+                          setDirectMasterPhotoFile(null);
                           setDirectMasterForm({
                             ...emptyDirectMaster,
                             branch_id: selectedBranchId || String(dashboard?.branches?.[0]?.id || ''),
@@ -2276,7 +2332,30 @@ export default function AdminDashboard({ initialTab = 'dashboard' }) {
               <h3>On-Site Direct Student Entry</h3>
               <button type="button" onClick={() => setDirectModalOpen(false)}>×</button>
             </div>
-            <form className="adm-modal-form" onSubmit={handleCreateDirectStudent} noValidate>
+            <form className="adm-modal-form" onSubmit={handleCreateDirectStudent} autoComplete="off" noValidate>
+              <div className="adm-photo-row">
+                <div className="adm-photo-box">
+                  {directPhoto ? <img src={directPhoto} alt="Student preview" /> : <Icon name="user" size={30} />}
+                </div>
+                <div className="adm-photo-actions">
+                  <label className="adm-btn-light sm adm-upload-lbl">
+                    <Icon name="upload" size={14} />
+                    <span>Upload Photo</span>
+                    <input type="file" accept="image/*" onChange={handleDirectPhotoPick(setDirectPhoto, setDirectPhotoFile)} hidden />
+                  </label>
+                  <label className="adm-btn-light sm adm-upload-lbl">
+                    <Icon name="image" size={14} />
+                    <span>Take Camera Photo</span>
+                    <input type="file" accept="image/*" capture="user" onChange={handleDirectPhotoPick(setDirectPhoto, setDirectPhotoFile)} hidden />
+                  </label>
+                  {directPhoto && (
+                    <button type="button" className="adm-btn-light sm" onClick={() => { setDirectPhoto(null); setDirectPhotoFile(null); }}>
+                      Remove
+                    </button>
+                  )}
+                </div>
+              </div>
+
               <div className="adm-two-col">
                 <label>
                   <span>Branch *</span>
@@ -2297,13 +2376,26 @@ export default function AdminDashboard({ initialTab = 'dashboard' }) {
               </div>
 
               <div className="adm-two-col">
-                <label><span>Full Name *</span><input value={directForm.full_name} onChange={(e) => setDirectForm((f) => ({ ...f, full_name: e.target.value }))} /></label>
-                <label><span>Mobile Number *</span><input maxLength={10} value={directForm.mobile_number} onChange={(e) => setDirectForm((f) => ({ ...f, mobile_number: e.target.value }))} /></label>
+                <label><span>Full Name *</span><input autoComplete="off" value={directForm.full_name} onChange={(e) => setDirectForm((f) => ({ ...f, full_name: e.target.value }))} placeholder="Student legal name" /></label>
+                <label><span>Mobile Number *</span><input autoComplete="off" inputMode="numeric" maxLength={10} value={directForm.mobile_number} onChange={(e) => setDirectForm((f) => ({ ...f, mobile_number: e.target.value }))} placeholder="10-digit mobile" /></label>
               </div>
 
               <div className="adm-two-col">
-                <label><span>Parent / Guardian Name</span><input value={directForm.guardian_name} onChange={(e) => setDirectForm((f) => ({ ...f, guardian_name: e.target.value }))} /></label>
-                <label><span>Initial Portal Password *</span><PasswordInput value={directForm.password} onChange={(e) => setDirectForm((f) => ({ ...f, password: e.target.value }))} /></label>
+                <label><span>Email (Optional)</span><input type="email" autoComplete="off" value={directForm.email} onChange={(e) => setDirectForm((f) => ({ ...f, email: e.target.value }))} placeholder="name@example.com" /></label>
+                <label>
+                  <span>Blood Group</span>
+                  <select value={directForm.blood_group} onChange={(e) => setDirectForm((f) => ({ ...f, blood_group: e.target.value }))}>
+                    <option value="">Select blood group</option>
+                    {BLOOD_GROUP_OPTIONS.map((bg) => (
+                      <option key={bg} value={bg}>{bg}</option>
+                    ))}
+                  </select>
+                </label>
+              </div>
+
+              <div className="adm-two-col">
+                <label><span>Parent / Guardian Name</span><input name="direct_guardian_name" autoComplete="off" value={directForm.guardian_name} onChange={(e) => setDirectForm((f) => ({ ...f, guardian_name: e.target.value }))} placeholder="Parent or guardian name" /></label>
+                <label><span>Initial Portal Password *</span><PasswordInput name="direct_student_pw" autoComplete="new-password" value={directForm.password} onChange={(e) => setDirectForm((f) => ({ ...f, password: e.target.value }))} placeholder="Minimum 6 characters" /></label>
               </div>
 
               <div>
@@ -2511,7 +2603,30 @@ export default function AdminDashboard({ initialTab = 'dashboard' }) {
               <h3>On-Site Direct Master Entry</h3>
               <button type="button" onClick={() => setDirectMasterModalOpen(false)}>×</button>
             </div>
-            <form className="adm-modal-form" onSubmit={handleCreateDirectMaster} noValidate>
+            <form className="adm-modal-form" onSubmit={handleCreateDirectMaster} autoComplete="off" noValidate>
+              <div className="adm-photo-row">
+                <div className="adm-photo-box">
+                  {directMasterPhoto ? <img src={directMasterPhoto} alt="Master preview" /> : <Icon name="user" size={30} />}
+                </div>
+                <div className="adm-photo-actions">
+                  <label className="adm-btn-light sm adm-upload-lbl">
+                    <Icon name="upload" size={14} />
+                    <span>Upload Photo</span>
+                    <input type="file" accept="image/*" onChange={handleDirectPhotoPick(setDirectMasterPhoto, setDirectMasterPhotoFile)} hidden />
+                  </label>
+                  <label className="adm-btn-light sm adm-upload-lbl">
+                    <Icon name="image" size={14} />
+                    <span>Take Camera Photo</span>
+                    <input type="file" accept="image/*" capture="user" onChange={handleDirectPhotoPick(setDirectMasterPhoto, setDirectMasterPhotoFile)} hidden />
+                  </label>
+                  {directMasterPhoto && (
+                    <button type="button" className="adm-btn-light sm" onClick={() => { setDirectMasterPhoto(null); setDirectMasterPhotoFile(null); }}>
+                      Remove
+                    </button>
+                  )}
+                </div>
+              </div>
+
               <div className="adm-two-col">
                 <label>
                   <span>Branch *</span>
@@ -2531,37 +2646,47 @@ export default function AdminDashboard({ initialTab = 'dashboard' }) {
               </div>
 
               <div className="adm-two-col">
-                <label><span>Full Name *</span><input value={directMasterForm.full_name} onChange={(e) => setDirectMasterForm((f) => ({ ...f, full_name: e.target.value }))} /></label>
-                <label><span>Mobile Number *</span><input maxLength={10} value={directMasterForm.mobile_number} onChange={(e) => setDirectMasterForm((f) => ({ ...f, mobile_number: e.target.value }))} /></label>
+                <label><span>Full Name *</span><input autoComplete="off" value={directMasterForm.full_name} onChange={(e) => setDirectMasterForm((f) => ({ ...f, full_name: e.target.value }))} /></label>
+                <label><span>Mobile Number *</span><input autoComplete="off" inputMode="numeric" maxLength={10} value={directMasterForm.mobile_number} onChange={(e) => setDirectMasterForm((f) => ({ ...f, mobile_number: e.target.value }))} /></label>
               </div>
 
               <div className="adm-two-col">
-                <label><span>Email (Optional)</span><input type="email" value={directMasterForm.email} onChange={(e) => setDirectMasterForm((f) => ({ ...f, email: e.target.value }))} /></label>
-                <label><span>Initial Portal Password *</span><PasswordInput value={directMasterForm.password} onChange={(e) => setDirectMasterForm((f) => ({ ...f, password: e.target.value }))} /></label>
-              </div>
-
-              <div className="adm-two-col">
+                <label><span>Email (Optional)</span><input type="email" autoComplete="off" value={directMasterForm.email} onChange={(e) => setDirectMasterForm((f) => ({ ...f, email: e.target.value }))} /></label>
                 <label>
-                  <span>Specialization *</span>
-                  <select
-                    value={directMasterForm.specialization}
-                    onChange={(e) => setDirectMasterForm((f) => ({ ...f, specialization: e.target.value }))}
-                  >
-                    <option value="">Select specialization</option>
-                    {SPECIALIZATION_GROUPS.map((grp) => (
-                      <optgroup key={grp.group} label={grp.group}>
-                        {grp.options.map((opt) => (
-                          <option key={opt} value={opt}>{opt}</option>
-                        ))}
-                      </optgroup>
+                  <span>Blood Group</span>
+                  <select value={directMasterForm.blood_group} onChange={(e) => setDirectMasterForm((f) => ({ ...f, blood_group: e.target.value }))}>
+                    <option value="">Select blood group</option>
+                    {BLOOD_GROUP_OPTIONS.map((bg) => (
+                      <option key={bg} value={bg}>{bg}</option>
                     ))}
                   </select>
                 </label>
+              </div>
+
+              <div className="adm-two-col">
+                <label><span>Initial Portal Password *</span><PasswordInput name="direct_master_pw" autoComplete="new-password" value={directMasterForm.password} onChange={(e) => setDirectMasterForm((f) => ({ ...f, password: e.target.value }))} /></label>
                 <label>
                   <span>Monthly Salary (₹, Optional)</span>
                   <input type="number" min={0} value={directMasterForm.monthly_salary} onChange={(e) => setDirectMasterForm((f) => ({ ...f, monthly_salary: e.target.value }))} placeholder="e.g. 25000" />
                 </label>
               </div>
+
+              <label>
+                <span>Specialization *</span>
+                <select
+                  value={directMasterForm.specialization}
+                  onChange={(e) => setDirectMasterForm((f) => ({ ...f, specialization: e.target.value }))}
+                >
+                  <option value="">Select specialization</option>
+                  {SPECIALIZATION_GROUPS.map((grp) => (
+                    <optgroup key={grp.group} label={grp.group}>
+                      {grp.options.map((opt) => (
+                        <option key={opt} value={opt}>{opt}</option>
+                      ))}
+                    </optgroup>
+                  ))}
+                </select>
+              </label>
 
               {directMasterErr && <div className="adm-error-banner">{directMasterErr}</div>}
 
@@ -2638,8 +2763,18 @@ export default function AdminDashboard({ initialTab = 'dashboard' }) {
 
               <div className="adm-two-col">
                 <label><span>Alternate Mobile</span><input maxLength={10} value={editStudentForm.alt_mobile} onChange={(e) => setEditStudentForm((f) => ({ ...f, alt_mobile: e.target.value }))} /></label>
-                <label><span>Joining Date</span><input type="date" value={editStudentForm.joining_date} onChange={(e) => setEditStudentForm((f) => ({ ...f, joining_date: e.target.value }))} /></label>
+                <label>
+                  <span>Blood Group</span>
+                  <select value={editStudentForm.blood_group} onChange={(e) => setEditStudentForm((f) => ({ ...f, blood_group: e.target.value }))}>
+                    <option value="">Select blood group</option>
+                    {BLOOD_GROUP_OPTIONS.map((bg) => (
+                      <option key={bg} value={bg}>{bg}</option>
+                    ))}
+                  </select>
+                </label>
               </div>
+
+              <label><span>Joining Date</span><input type="date" value={editStudentForm.joining_date} onChange={(e) => setEditStudentForm((f) => ({ ...f, joining_date: e.target.value }))} /></label>
 
               <label><span>Address</span><textarea rows={2} value={editStudentForm.address} onChange={(e) => setEditStudentForm((f) => ({ ...f, address: e.target.value }))} /></label>
 
@@ -2819,7 +2954,18 @@ export default function AdminDashboard({ initialTab = 'dashboard' }) {
                 <label><span>Monthly Salary (₹)</span><input type="number" min={0} value={editMasterForm.monthly_salary} onChange={(e) => setEditMasterForm((f) => ({ ...f, monthly_salary: e.target.value }))} /></label>
               </div>
 
-              <label><span>Joining Date</span><input type="date" value={editMasterForm.joining_date} onChange={(e) => setEditMasterForm((f) => ({ ...f, joining_date: e.target.value }))} /></label>
+              <div className="adm-two-col">
+                <label><span>Joining Date</span><input type="date" value={editMasterForm.joining_date} onChange={(e) => setEditMasterForm((f) => ({ ...f, joining_date: e.target.value }))} /></label>
+                <label>
+                  <span>Blood Group</span>
+                  <select value={editMasterForm.blood_group} onChange={(e) => setEditMasterForm((f) => ({ ...f, blood_group: e.target.value }))}>
+                    <option value="">Select blood group</option>
+                    {BLOOD_GROUP_OPTIONS.map((bg) => (
+                      <option key={bg} value={bg}>{bg}</option>
+                    ))}
+                  </select>
+                </label>
+              </div>
 
               {editMasterErr && <div className="adm-error-banner">{editMasterErr}</div>}
 

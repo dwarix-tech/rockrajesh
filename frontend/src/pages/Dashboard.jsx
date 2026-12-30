@@ -12,6 +12,7 @@ import { usePageTitle } from '../hooks.js';
 import Icon from '../components/Icon.jsx';
 import PasswordInput from '../components/PasswordInput.jsx';
 import ProgressCardModal from '../components/ProgressCardModal.jsx';
+import { summarizeAwards } from '../utils/awardsSummary.js';
 
 const STATUS_LABELS = {
   pending_approval: 'Pending Approval',
@@ -201,6 +202,7 @@ export default function Dashboard() {
   const payments = portalData?.payments || [];
   const evaluations = portalData?.evaluations || [];
   const awards = portalData?.awards || [];
+  const awardStats = summarizeAwards(awards);
 
   const profile = user.profile || {};
   const joinedDate = formatDate(student.joiningDate || profile.joining_date || user.createdAt);
@@ -369,14 +371,15 @@ export default function Dashboard() {
                 </div>
 
                 <div className="stu-card">
-                  <div className="stu-card-title"><Icon name="trophy" size={16} /><span>Awards &amp; Achievements</span></div>
+                  <div className="stu-card-title"><Icon name="trophy" size={16} /><span>Awards &amp; Gifts Received</span></div>
                   <div className="stu-awards-kpi">
-                    <strong className="stu-big-num">{awards.length} Awards Received</strong>
-                    <span>
-                      {awards.length > 0
-                        ? awards.slice(0, 2).map((a) => a.title).join(', ')
-                        : 'Your certificates & stage trophies will display here.'}
-                    </span>
+                    <strong className="stu-big-num">{awardStats.wonCount} Won · {awardStats.attendedCount} Attended</strong>
+                    <div className="rra-award-mini-pills">
+                      <span>🏆 Attended: <strong>{awardStats.attendedCount}</strong></span>
+                      <span>🥇 Won: <strong>{awardStats.wonCount}</strong></span>
+                      <span>🎁 Gifts: <strong>{awardStats.giftsCount}</strong></span>
+                      <span>📜 Certs: <strong>{awardStats.certificatesCount}</strong></span>
+                    </div>
                   </div>
                 </div>
               </section>
@@ -420,8 +423,14 @@ export default function Dashboard() {
 
                   <div className="stu-card">
                     <div className="stu-card-head">
-                      <div className="stu-card-title"><Icon name="trophy" size={16} /><span>Awards, Medals &amp; Performance History</span></div>
+                      <div className="stu-card-title"><Icon name="trophy" size={16} /><span>Awards &amp; Gifts Received</span></div>
                       <Link to="/achievements" className="stu-inline-link">Academy Records →</Link>
+                    </div>
+                    <div className="rra-award-stats-strip">
+                      <div className="rra-award-stat attended"><span>Attended</span><strong>{awardStats.attendedCount}</strong></div>
+                      <div className="rra-award-stat won"><span>Won</span><strong>{awardStats.wonCount}</strong></div>
+                      <div className="rra-award-stat gifts"><span>Gifts / Shawls</span><strong>{awardStats.giftsCount}</strong></div>
+                      <div className="rra-award-stat certs"><span>Certificates</span><strong>{awardStats.certificatesCount}</strong></div>
                     </div>
                     {awards.length === 0 ? (
                       <div className="stu-empty-phase"><p>No individual awards recorded for {user.academyId} yet.</p></div>
@@ -568,13 +577,19 @@ export default function Dashboard() {
           {activeTab === 'awards' && (
             <div className="stu-card">
               <div className="stu-card-head">
-                <div className="stu-card-title"><Icon name="trophy" size={16} /><span>My Performances, Medals &amp; Awards ({awards.length})</span></div>
+                <div className="stu-card-title"><Icon name="trophy" size={16} /><span>Awards &amp; Gifts Received ({awards.length})</span></div>
                 {!isAdmin && (
                   <button type="button" className="stu-btn-gold-sm" onClick={() => setProgressCardOpen(true)}>
                     <Icon name="award" size={14} />
                     <span>Generate Progress Card</span>
                   </button>
                 )}
+              </div>
+              <div className="rra-award-stats-strip" style={{ marginBottom: 14 }}>
+                <div className="rra-award-stat attended"><span>Competitions Attended</span><strong>{awardStats.attendedCount}</strong></div>
+                <div className="rra-award-stat won"><span>Prizes &amp; Medals Won</span><strong>{awardStats.wonCount}</strong></div>
+                <div className="rra-award-stat gifts"><span>Gifts &amp; Shawls</span><strong>{awardStats.giftsCount}</strong></div>
+                <div className="rra-award-stat certs"><span>Certificates</span><strong>{awardStats.certificatesCount}</strong></div>
               </div>
               {awards.length === 0 ? (
                 <div className="stu-empty-phase"><p>No awards or certificates logged yet for {user.academyId}.</p></div>
@@ -647,6 +662,7 @@ export default function Dashboard() {
                     <p><strong>Branch:</strong> {user.branchName || 'Central'}</p>
                     <p><strong>Courses:</strong> {enrollments.length ? enrollments.map((e) => e.courseName).join(', ') : 'Assigned at Branch'}</p>
                     <p><strong>Mobile:</strong> {user.mobileNumber}</p>
+                    <p><strong>Blood Group:</strong> {student.bloodGroup || user.bloodGroup || '—'}</p>
                     {guardianName && <p><strong>Guardian:</strong> {guardianName}</p>}
                     <p><strong>Status:</strong> <span className={`stu-st st-${user.status}`}>{STATUS_LABELS[user.status] || user.status}</span></p>
                   </div>
@@ -673,6 +689,7 @@ export default function Dashboard() {
                   <div><span>Academy ID</span><strong>{user.academyId}</strong></div>
                   <div><span>Full Name</span><strong>{user.fullName}</strong></div>
                   <div><span>Mobile Number</span><strong>{user.mobileNumber}</strong></div>
+                  <div><span>Blood Group</span><strong>{student.bloodGroup || user.bloodGroup || '—'}</strong></div>
                   <div><span>Email</span><strong>{user.email || '—'}</strong></div>
                   <div><span>Branch</span><strong>{user.branchName || 'Central'}</strong></div>
                   <div><span>Status</span><strong>{STATUS_LABELS[user.status] || user.status}</strong></div>

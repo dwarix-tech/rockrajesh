@@ -5,6 +5,7 @@ import { requireAuth, requireRole } from '../middleware/auth.js';
 import { generateAcademyId } from '../utils/academyId.js';
 import {
   checkDuplicates,
+  cleanBloodGroup,
   cleanOptionalDate,
   cleanOptionalText,
   findBranchById,
@@ -173,9 +174,10 @@ function matchesStudentSearchTokens(student, query) {
   });
 }
 
-export function createAdminPhase2Router(pool) {
+export function createAdminPhase2Router(pool, upload = null, photoService = null) {
   const router = Router();
   const guard = [requireAuth, requireRole('super_admin', 'branch_admin')];
+  const optionalPhotoUpload = upload ? upload.single('photo') : (_req, _res, next) => next();
 
   // ── Instant Student Search for Profile Inspector & Category Lists (RBAC branch-scoped) ──
   router.get('/students/search', ...guard, async (req, res, next) => {
@@ -196,7 +198,7 @@ export function createAdminPhase2Router(pool) {
 
       const stuRes = await pool.query(
         `SELECT u.id, u.academy_id, u.role, u.branch_id, u.full_name, u.mobile_number, u.email,
-                u.photo_url, u.status, u.created_at, b.name AS branch_name, b.base_code AS branch_code,
+                u.photo_url, u.blood_group, u.status, u.created_at, b.name AS branch_name, b.base_code AS branch_code,
                 sp.guardian_name
          FROM users u
          LEFT JOIN branches b ON b.id = u.branch_id
@@ -252,7 +254,7 @@ export function createAdminPhase2Router(pool) {
 
       const stuRes = await pool.query(
         `SELECT u.id, u.academy_id, u.role, u.branch_id, u.full_name, u.mobile_number, u.email,
-                u.photo_url, u.status, u.created_at, u.last_login_at,
+                u.photo_url, u.blood_group, u.status, u.created_at, u.last_login_at,
                 b.name AS branch_name, b.base_code AS branch_code,
                 sp.gender, sp.date_of_birth, sp.guardian_name, sp.guardian_rel,
                 sp.alt_mobile, sp.address, sp.joining_date
@@ -479,7 +481,8 @@ export function createAdminPhase2Router(pool) {
   });
 
   // ── MODULE 1: Direct Student Creation, Student Lookup & Re-Enrollment ──
-  router.post('/students/direct', ...guard, async (req, res, next) => {
+  router.post('/students/direct', ...guard, optionalPhotoUpload, async (req, res, next) => {
+    let uploaded = { photoUrl: null, photoPublicId: null };
     try {
       const body = req.body || {};
       const scopedBranchId = req.user.role === 'branch_admin' ? Number(req.user.branchId) : body.branch_id ?? body.branchId;
@@ -508,6 +511,14 @@ export function createAdminPhase2Router(pool) {
         return res.status(409).json({ error: Object.values(dupFields)[0], fields: dupFields });
       }
 
+      if (req.file?.buffer && photoService) {
+        uploaded = await photoService.uploadPhoto(req.file.buffer, {
+          role: 'student_parent',
+          branchName: branch.name,
+        });
+      }
+
+      const bloodGroup = cleanBloodGroup(body.blood_group ?? body.bloodGroup);
       const courses = normalizeCoursesInput(body.courses, body.course_name ?? body.courseName);
       const joiningDate = cleanOptionalDate(body.joining_date ?? body.joiningDate) || toIsoDate(new Date());
       const passwordHash = await bcrypt.hash(data.password, 12);
@@ -522,10 +533,21 @@ export function createAdminPhase2Router(pool) {
         const uRes = await client.query(
           `INSERT INTO users (
              academy_id, role, branch_id, full_name, mobile_number, email,
-             password_hash, status, created_by
-           ) VALUES ($1, 'student_parent', $2, $3, $4, $5, $6, 'active', $7)
-           RETURNING id, academy_id, role, branch_id, full_name, mobile_number, email, photo_url, status, created_at`,
-          [academyId, branch.id, data.fullName, data.mobileNumber, data.email, passwordHash, req.user.sub]
+             password_hash, photo_url, photo_public_id, blood_group, status, created_by
+           ) VALUES ($1, 'student_parent', $2, $3, $4, $5, $6, $7, $8, $9, 'active', $10)
+           RETURNING id, academy_id, role, branch_id, full_name, mobile_number, email, photo_url, photo_public_id, blood_group, status, created_at`,
+          [
+            academyId,
+            branch.id,
+            data.fullName,
+            data.mobileNumber,
+            data.email,
+            passwordHash,
+            uploaded.photoUrl,
+            uploaded.photoPublicId,
+            bloodGroup,
+            req.user.sub,
+          ]
         );
         const userRow = uRes.rows[0];
         userRow.branch_name = branch.name;
@@ -555,6 +577,9 @@ export function createAdminPhase2Router(pool) {
           joiningDate,
         });
 
+        const initialAdvanceRaw = body.initial_advance_paid ?? body.initialAdvancePaid;
+        const initialAdvancePaid = initialAdvanceRaw === true || initialAdvanceRaw === 'true' || initialAdvanceRaw === '1';
+
         const billing = await createOrUpdateFeePlanAndAdvance(client, {
           studentUserId: userRow.id,
           branchId: branch.id,
@@ -563,7 +588,7 @@ export function createAdminPhase2Router(pool) {
           customMonthlyFee: body.custom_monthly_fee ?? body.customMonthlyFee,
           siblingConcession: body.sibling_concession ?? body.siblingConcession ?? 0,
           concessionNotes: cleanOptionalText(body.concession_notes ?? body.concessionNotes),
-          initialAdvancePaid: body.initial_advance_paid ?? body.initialAdvancePaid ?? false,
+          initialAdvancePaid,
           paymentMethod: cleanOptionalText(body.payment_method ?? body.paymentMethod) || 'Cash',
           recordedBy: req.user.sub,
         });
@@ -587,6 +612,9 @@ export function createAdminPhase2Router(pool) {
 
       return res.status(201).json(result);
     } catch (err) {
+      if (photoService && uploaded.photoPublicId) {
+        await photoService.deletePhoto(uploaded.photoPublicId).catch(() => {});
+      }
       const uniqueErr = mapUniqueError(err);
       if (uniqueErr) return res.status(409).json(uniqueErr);
       return next(err);
@@ -594,7 +622,8 @@ export function createAdminPhase2Router(pool) {
   });
 
   // Direct Master Entry (Super Admin only)
-  router.post('/masters/direct', requireAuth, requireRole('super_admin'), async (req, res, next) => {
+  router.post('/masters/direct', requireAuth, requireRole('super_admin'), optionalPhotoUpload, async (req, res, next) => {
+    let uploaded = { photoUrl: null, photoPublicId: null };
     try {
       const body = req.body || {};
       const { fields, data } = validateBaseRegistration(body, { requireBranch: true });
@@ -627,6 +656,14 @@ export function createAdminPhase2Router(pool) {
         return res.status(409).json({ error: Object.values(dupFields)[0], fields: dupFields });
       }
 
+      if (req.file?.buffer && photoService) {
+        uploaded = await photoService.uploadPhoto(req.file.buffer, {
+          role: 'master',
+          branchName: branch.name,
+        });
+      }
+
+      const bloodGroup = cleanBloodGroup(body.blood_group ?? body.bloodGroup);
       const joiningDate = cleanOptionalDate(body.joining_date ?? body.joiningDate) || toIsoDate(new Date());
       const passwordHash = await bcrypt.hash(data.password, 12);
 
@@ -640,10 +677,21 @@ export function createAdminPhase2Router(pool) {
         const uRes = await client.query(
           `INSERT INTO users (
              academy_id, role, branch_id, full_name, mobile_number, email,
-             password_hash, status, created_by
-           ) VALUES ($1, 'master', $2, $3, $4, $5, $6, 'active', $7)
-           RETURNING id, academy_id, role, branch_id, full_name, mobile_number, email, photo_url, status, created_at`,
-          [academyId, branch.id, data.fullName, data.mobileNumber, data.email, passwordHash, req.user.sub]
+             password_hash, photo_url, photo_public_id, blood_group, status, created_by
+           ) VALUES ($1, 'master', $2, $3, $4, $5, $6, $7, $8, $9, 'active', $10)
+           RETURNING id, academy_id, role, branch_id, full_name, mobile_number, email, photo_url, photo_public_id, blood_group, status, created_at`,
+          [
+            academyId,
+            branch.id,
+            data.fullName,
+            data.mobileNumber,
+            data.email,
+            passwordHash,
+            uploaded.photoUrl,
+            uploaded.photoPublicId,
+            bloodGroup,
+            req.user.sub,
+          ]
         );
         const userRow = uRes.rows[0];
         userRow.branch_name = branch.name;
@@ -664,6 +712,9 @@ export function createAdminPhase2Router(pool) {
 
       return res.status(201).json(created);
     } catch (err) {
+      if (photoService && uploaded.photoPublicId) {
+        await photoService.deletePhoto(uploaded.photoPublicId).catch(() => {});
+      }
       const uniqueErr = mapUniqueError(err);
       if (uniqueErr) return res.status(409).json(uniqueErr);
       return next(err);
@@ -729,6 +780,10 @@ export function createAdminPhase2Router(pool) {
       const guardianName = cleanOptionalText(body.guardian_name ?? body.guardianName);
       const guardianRel = cleanOptionalText(body.guardian_rel ?? body.guardianRel);
       const address = cleanOptionalText(body.address);
+      const bloodGroup =
+        body.blood_group !== undefined || body.bloodGroup !== undefined
+          ? cleanBloodGroup(body.blood_group ?? body.bloodGroup)
+          : existing.blood_group;
       const hasCoursesInput = body.courses !== undefined || body.course_name !== undefined || body.courseName !== undefined;
       const courses = hasCoursesInput ? normalizeCoursesInput(body.courses, body.course_name ?? body.courseName) : null;
 
@@ -757,10 +812,10 @@ export function createAdminPhase2Router(pool) {
         const uRes = await client.query(
           `UPDATE users
            SET full_name = $1, mobile_number = $2, email = $3, branch_id = $4,
-               status = $5, password_hash = $6, updated_at = NOW()
-           WHERE id = $7
-           RETURNING id, academy_id, role, branch_id, full_name, mobile_number, email, photo_url, status, created_at`,
-          [fullName, mobileNumber, email, branch.id, status, passwordHash, studentId]
+               status = $5, password_hash = $6, blood_group = $7, updated_at = NOW()
+           WHERE id = $8
+           RETURNING id, academy_id, role, branch_id, full_name, mobile_number, email, photo_url, blood_group, status, created_at`,
+          [fullName, mobileNumber, email, branch.id, status, passwordHash, bloodGroup, studentId]
         );
         const userRow = uRes.rows[0];
         userRow.branch_name = branch.name;
@@ -909,7 +964,7 @@ export function createAdminPhase2Router(pool) {
 
       const stuRes = await pool.query(
         `SELECT u.id, u.academy_id, u.role, u.branch_id, u.full_name, u.mobile_number, u.email,
-                u.photo_url, u.status, u.created_at, b.name AS branch_name, b.base_code AS branch_code,
+                u.photo_url, u.blood_group, u.status, u.created_at, b.name AS branch_name, b.base_code AS branch_code,
                 sp.guardian_name, sp.joining_date,
                 fp.monthly_amount, fp.sibling_concession, fp.cycle_day
          FROM users u
@@ -1666,16 +1721,20 @@ export function createAdminPhase2Router(pool) {
         b.joiningDate !== undefined || b.joining_date !== undefined
           ? cleanOptionalDate(b.joiningDate ?? b.joining_date)
           : undefined;
+      const bloodGroup =
+        b.blood_group !== undefined || b.bloodGroup !== undefined
+          ? cleanBloodGroup(b.blood_group ?? b.bloodGroup)
+          : existingUser.blood_group;
       const passwordHash = newPassword ? await bcrypt.hash(newPassword, 12) : existingUser.password_hash;
 
       const out = await withTransaction(pool, async (client) => {
         const updUser = await client.query(
           `UPDATE users
            SET full_name = $1, mobile_number = $2, email = $3, branch_id = $4,
-               status = $5, password_hash = $6, updated_at = NOW()
-           WHERE id = $7
-           RETURNING id, academy_id, role, branch_id, full_name, mobile_number, email, photo_url, status, created_at`,
-          [fullName, mobileNumber, email, branch.id, status, passwordHash, masterId]
+               status = $5, password_hash = $6, blood_group = $7, updated_at = NOW()
+           WHERE id = $8
+           RETURNING id, academy_id, role, branch_id, full_name, mobile_number, email, photo_url, blood_group, status, created_at`,
+          [fullName, mobileNumber, email, branch.id, status, passwordHash, bloodGroup, masterId]
         );
         const userRow = updUser.rows[0];
         userRow.branch_name = branch.name;
@@ -1752,13 +1811,14 @@ export function createAdminPhase2Router(pool) {
       const clamp10 = (v) => Math.min(10, Math.max(1, Math.round(Number(v) || 8)));
       const ins = await pool.query(
         `INSERT INTO student_evaluations (
-           student_user_id, branch_id, stage_presence, discipline, expressions,
+           student_user_id, branch_id, course_name, stage_presence, discipline, expressions,
            confidence, uniform_compliance, deductions, notes, evaluated_by
-         ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)
+         ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11)
          RETURNING *`,
         [
           studentUserId,
           stuRes.rows[0].branch_id,
+          cleanOptionalText(b.courseName ?? b.course_name),
           clamp10(b.stagePresence ?? b.stage_presence),
           clamp10(b.discipline),
           clamp10(b.expressions),

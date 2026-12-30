@@ -2,7 +2,7 @@ import { Router } from 'express';
 import { withTransaction } from '../db/pool.js';
 import { requireAuth, requireRole } from '../middleware/auth.js';
 import { cleanOptionalDate, cleanOptionalText } from '../utils/users.js';
-import { getScopedBatchRoster, syncBatchWithEnrolledStudents } from '../utils/disciplines.js';
+import { getScopedBatchRoster, syncBatchWithEnrolledStudents, courseMatchesBatchDiscipline } from '../utils/disciplines.js';
 
 function toIstDateString(date = new Date()) {
   try {
@@ -29,7 +29,7 @@ export function createMasterRouter(pool) {
 
       const userRes = await pool.query(
         `SELECT u.id, u.academy_id, u.role, u.branch_id, u.full_name, u.mobile_number,
-                u.email, u.photo_url, u.status, u.created_at,
+                u.email, u.photo_url, u.blood_group, u.status, u.created_at,
                 b.name AS branch_name, b.base_code AS branch_code,
                 mp.specialization, mp.monthly_salary, mp.joining_date
          FROM users u
@@ -105,6 +105,8 @@ export function createMasterRouter(pool) {
       const monthPrefix = todayIso.slice(0, 7);
 
       let monthlySeconds = 0;
+      let todaySeconds = 0;
+      let todaySessionsCount = 0;
       const monthlyDays = new Set();
       let openPunch = null;
 
@@ -117,17 +119,24 @@ export function createMasterRouter(pool) {
         if (!row.punch_out_at && !openPunch) {
           openPunch = row;
         }
+        const sessionSecs =
+          row.total_minutes && row.punch_out_at
+            ? Number(row.total_minutes) * 60
+            : (() => {
+                const start = new Date(row.punch_in_at).getTime();
+                const end = row.punch_out_at ? new Date(row.punch_out_at).getTime() : Date.now();
+                return Number.isFinite(start) && Number.isFinite(end) && end > start
+                  ? Math.floor((end - start) / 1000)
+                  : 0;
+              })();
+
+        if (workDateStr === todayIso) {
+          todaySessionsCount += 1;
+          todaySeconds += sessionSecs;
+        }
         if (workDateStr.startsWith(monthPrefix)) {
           monthlyDays.add(workDateStr);
-          if (row.total_minutes && row.punch_out_at) {
-            monthlySeconds += Number(row.total_minutes) * 60;
-          } else {
-            const start = new Date(row.punch_in_at).getTime();
-            const end = row.punch_out_at ? new Date(row.punch_out_at).getTime() : Date.now();
-            if (Number.isFinite(start) && Number.isFinite(end) && end > start) {
-              monthlySeconds += Math.floor((end - start) / 1000);
-            }
-          }
+          monthlySeconds += sessionSecs;
         }
       }
 
@@ -181,6 +190,7 @@ export function createMasterRouter(pool) {
           mobileNumber: master.mobile_number,
           email: master.email,
           photoUrl: master.photo_url,
+          bloodGroup: master.blood_group ?? null,
           status: master.status,
           specialization: master.specialization || 'Academy Instructor',
           monthlySalary: master.monthly_salary != null ? Number(master.monthly_salary) : null,
@@ -189,6 +199,8 @@ export function createMasterRouter(pool) {
         summary: {
           monthlyDaysPresent: monthlyDays.size,
           monthlyHoursLogged: Math.round((monthlySeconds / 3600) * 10) / 10,
+          todayMinutes: Math.round(todaySeconds / 60),
+          todaySessionsCount,
           totalStudents: studentsRes.rows.length,
           activeStudents: studentsRes.rows.filter((s) => s.status === 'active').length,
           totalChoreographies: choreos.length,
@@ -227,6 +239,7 @@ export function createMasterRouter(pool) {
           studentUserId: e.student_user_id,
           academyId: e.academy_id,
           studentName: e.student_name,
+          courseName: e.course_name || null,
           stagePresence: e.stage_presence,
           discipline: e.discipline,
           expressions: e.expressions,
@@ -251,22 +264,19 @@ export function createMasterRouter(pool) {
     }
   });
 
-  // Daily Punch In (Start Duty) — tracked cleanly in master_attendance
+  // Daily Punch In (Start Duty) — allows multiple punch-in/out sessions per day
   router.post('/attendance/punch-in', async (req, res, next) => {
     try {
       const masterId = Number(req.user.sub);
       const workDate = cleanOptionalDate(req.body?.workDate) || toIstDateString();
-      const existing = await pool.query(
-        `SELECT id, punch_in_at, punch_out_at FROM master_attendance
-         WHERE master_user_id = $1 AND work_date = $2
+      const openSession = await pool.query(
+        `SELECT id FROM master_attendance
+         WHERE master_user_id = $1 AND punch_out_at IS NULL
          LIMIT 1`,
-        [masterId, workDate]
+        [masterId]
       );
-      if (existing.rowCount > 0) {
-        if (!existing.rows[0].punch_out_at) {
-          return res.status(409).json({ error: 'You are already punched in. Please punch out first.' });
-        }
-        return res.status(409).json({ error: 'Daily attendance is already completed for today.' });
+      if (openSession.rowCount > 0) {
+        return res.status(409).json({ error: 'You are already punched in. Please punch out first.' });
       }
 
       const branchId = req.user.branchId ? Number(req.user.branchId) : null;
@@ -308,6 +318,256 @@ export function createMasterRouter(pool) {
         [elapsedMins, session.id]
       );
       return res.json({ log: updatedRes.rows[0] });
+    } catch (err) {
+      return next(err);
+    }
+  });
+
+  // Universal Master Attendance Roster: any master can filter by branch (or ALL) and course (or ALL)
+  router.get('/attendance/roster', async (req, res, next) => {
+    try {
+      const rawBranch = String(req.query?.branchId || '').trim();
+      const branchId = rawBranch && rawBranch.toUpperCase() !== 'ALL' ? Number(rawBranch) : null;
+      const rawCourse = String(req.query?.course || '').trim();
+      const courseFilter = rawCourse && rawCourse.toUpperCase() !== 'ALL' ? rawCourse : '';
+      const attendanceDate = cleanOptionalDate(req.query?.date) || toIstDateString();
+
+      const stuParams = [];
+      let stuWhere = `WHERE u.role = 'student_parent' AND u.status = 'active'`;
+      if (Number.isInteger(branchId) && branchId > 0) {
+        stuParams.push(branchId);
+        stuWhere += ` AND u.branch_id = $${stuParams.length}`;
+      }
+
+      const [branchesRes, stuRes, enRes, attRes] = await Promise.all([
+        pool.query(`SELECT id, name, base_code FROM branches WHERE is_active = TRUE ORDER BY base_code ASC`),
+        pool.query(
+          `SELECT u.id, u.academy_id, u.full_name, u.photo_url, u.mobile_number, u.branch_id,
+                  b.name AS branch_name
+           FROM users u
+           LEFT JOIN branches b ON b.id = u.branch_id
+           ${stuWhere}
+           ORDER BY u.full_name ASC`,
+          stuParams
+        ),
+        pool.query(
+          `SELECT se.student_user_id, se.course_name
+           FROM student_enrollments se
+           WHERE se.status = 'active'
+           ORDER BY se.id ASC`
+        ),
+        pool.query(
+          `SELECT sa.student_user_id, sa.status, sa.notes, COALESCE(sa.marked_at, sa.created_at) AS marked_at,
+                  bt.course_name
+           FROM student_attendance sa
+           JOIN batches bt ON bt.id = sa.batch_id
+           WHERE sa.attendance_date = $1
+           ORDER BY COALESCE(sa.marked_at, sa.created_at) DESC, sa.id DESC`,
+          [attendanceDate]
+        ),
+      ]);
+
+      const coursesByStudent = new Map();
+      for (const e of enRes.rows) {
+        if (!coursesByStudent.has(e.student_user_id)) coursesByStudent.set(e.student_user_id, []);
+        coursesByStudent.get(e.student_user_id).push(e.course_name);
+      }
+
+      const marksByStudent = new Map();
+      for (const a of attRes.rows) {
+        if (courseFilter && !courseMatchesBatchDiscipline(courseFilter, a.course_name)) continue;
+        if (!marksByStudent.has(a.student_user_id)) {
+          marksByStudent.set(a.student_user_id, a);
+        }
+      }
+
+      const students = [];
+      for (const s of stuRes.rows) {
+        const studentCourses = coursesByStudent.get(s.id) || [];
+        if (courseFilter) {
+          const hasMatchingCourse = studentCourses.some((c) => courseMatchesBatchDiscipline(courseFilter, c));
+          if (!hasMatchingCourse) continue;
+        }
+        const mark = marksByStudent.get(s.id);
+        students.push({
+          id: s.id,
+          academyId: s.academy_id,
+          fullName: s.full_name,
+          photoUrl: s.photo_url,
+          mobileNumber: s.mobile_number,
+          branchId: s.branch_id,
+          branchName: s.branch_name || 'Branch',
+          courses: studentCourses,
+          enrolledCourse:
+            (courseFilter && studentCourses.find((c) => courseMatchesBatchDiscipline(courseFilter, c))) ||
+            studentCourses[0] ||
+            'General Class',
+          status: mark?.status || null,
+          notes: mark?.notes || '',
+          markedAt: mark?.marked_at || null,
+        });
+      }
+
+      return res.json({
+        branches: branchesRes.rows,
+        attendanceDate,
+        students,
+      });
+    } catch (err) {
+      return next(err);
+    }
+  });
+
+  // Universal Master Student Attendance Save: marks attendance across any branch & course cleanly
+  router.post('/attendance/mark', async (req, res, next) => {
+    try {
+      const attendanceDate =
+        cleanOptionalDate(req.body?.attendanceDate ?? req.body?.attendance_date) || toIstDateString();
+      const rawCourse = String(req.body?.course || '').trim();
+      const selectedCourse = rawCourse && rawCourse.toUpperCase() !== 'ALL' ? rawCourse : '';
+      const entries = Array.isArray(req.body?.entries) ? req.body.entries : [];
+
+      const normalized = [];
+      const seen = new Set();
+      for (const item of entries) {
+        const sid = Number(item.studentUserId ?? item.student_user_id);
+        if (!Number.isInteger(sid) || sid <= 0 || seen.has(sid)) continue;
+        seen.add(sid);
+        normalized.push({
+          sid,
+          status: ['present', 'absent', 'excused'].includes(item.status) ? item.status : 'present',
+          notes: cleanOptionalText(item.notes),
+          courseName: cleanOptionalText(item.courseName),
+        });
+      }
+      if (normalized.length === 0) {
+        return res.status(400).json({ error: 'Valid student attendance entries are required' });
+      }
+
+      const studentIds = normalized.map((e) => e.sid);
+      const idInPlaceholders = studentIds.map((_, i) => `$${i + 1}`).join(', ');
+      const [stuRes, enRes, batchRes] = await Promise.all([
+        pool.query(
+          `SELECT u.id, u.branch_id, b.name AS branch_name
+           FROM users u
+           LEFT JOIN branches b ON b.id = u.branch_id
+           WHERE u.id IN (${idInPlaceholders}) AND u.role = 'student_parent'`,
+          studentIds
+        ),
+        pool.query(
+          `SELECT student_user_id, course_name
+           FROM student_enrollments
+           WHERE student_user_id IN (${idInPlaceholders}) AND status = 'active'
+           ORDER BY id ASC`,
+          studentIds
+        ),
+        pool.query(
+          `SELECT id, branch_id, course_name, master_user_id
+           FROM batches
+           WHERE is_active = TRUE
+           ORDER BY id ASC`
+        ),
+      ]);
+
+      const stuMap = new Map(stuRes.rows.map((r) => [Number(r.id), r]));
+      const enrollMap = new Map();
+      for (const e of enRes.rows) {
+        if (!enrollMap.has(Number(e.student_user_id))) enrollMap.set(Number(e.student_user_id), []);
+        enrollMap.get(Number(e.student_user_id)).push(e.course_name);
+      }
+
+      const saved = await withTransaction(pool, async (client) => {
+        const batchCache = new Map();
+        const existingBatches = [...batchRes.rows];
+        const attendanceRows = [];
+
+        for (const item of normalized) {
+          const stu = stuMap.get(item.sid);
+          if (!stu || !stu.branch_id) continue;
+          const stuCourses = enrollMap.get(item.sid) || [];
+          const targetCourse =
+            selectedCourse ||
+            item.courseName ||
+            stuCourses[0] ||
+            'General Class';
+
+          const cacheKey = `${stu.branch_id}::${targetCourse.toLowerCase()}`;
+          let batchId = batchCache.get(cacheKey);
+          if (!batchId) {
+            const match = existingBatches.find(
+              (bt) =>
+                Number(bt.branch_id) === Number(stu.branch_id) &&
+                String(bt.course_name || '').trim().toLowerCase() === targetCourse.toLowerCase()
+            ) || existingBatches.find(
+              (bt) =>
+                Number(bt.branch_id) === Number(stu.branch_id) &&
+                courseMatchesBatchDiscipline(bt.course_name, targetCourse)
+            );
+            if (match) {
+              batchId = match.id;
+            } else {
+              const insBatch = await client.query(
+                `INSERT INTO batches (branch_id, name, course_name, master_user_id, schedule_days, start_time, end_time)
+                 VALUES ($1, $2, $3, $4, 'Mon, Wed, Fri', '05:00 PM', '06:00 PM')
+                 RETURNING id, branch_id, course_name, master_user_id`,
+                [stu.branch_id, `${stu.branch_name || 'Branch'} · ${targetCourse}`, targetCourse, req.user.sub]
+              );
+              batchId = insBatch.rows[0].id;
+              existingBatches.push(insBatch.rows[0]);
+            }
+            batchCache.set(cacheKey, batchId);
+          }
+
+          attendanceRows.push({
+            batchId,
+            sid: item.sid,
+            status: item.status,
+            notes: item.notes,
+          });
+        }
+
+        if (attendanceRows.length === 0) return [];
+
+        const bsValues = [];
+        const bsPlaceholders = attendanceRows.map((row, idx) => {
+          const base = idx * 2;
+          bsValues.push(row.batchId, row.sid);
+          return `($${base + 1}, $${base + 2})`;
+        });
+        await client.query(
+          `INSERT INTO batch_students (batch_id, student_user_id)
+           VALUES ${bsPlaceholders.join(', ')}
+           ON CONFLICT (batch_id, student_user_id) DO NOTHING`,
+          bsValues
+        );
+
+        const attValues = [];
+        const attPlaceholders = attendanceRows.map((row, idx) => {
+          const base = idx * 6;
+          attValues.push(row.batchId, row.sid, attendanceDate, row.status, req.user.sub, row.notes);
+          return `($${base + 1}, $${base + 2}, $${base + 3}, $${base + 4}, $${base + 5}, $${base + 6}, NOW())`;
+        });
+        const savedRes = await client.query(
+          `INSERT INTO student_attendance (batch_id, student_user_id, attendance_date, status, marked_by, notes, marked_at)
+           VALUES ${attPlaceholders.join(', ')}
+           ON CONFLICT (batch_id, student_user_id, attendance_date)
+           DO UPDATE SET
+             status = EXCLUDED.status,
+             marked_by = EXCLUDED.marked_by,
+             notes = EXCLUDED.notes,
+             marked_at = NOW()
+           RETURNING *`,
+          attValues
+        );
+        return savedRes.rows;
+      });
+
+      return res.status(201).json({
+        savedCount: saved.length,
+        attendanceDate,
+        markedAt: new Date().toISOString(),
+        records: saved,
+      });
     } catch (err) {
       return next(err);
     }
@@ -583,9 +843,10 @@ export function createMasterRouter(pool) {
       const extraIds = normalizedEntries.filter((e) => !allowedIds.has(e.sid)).map((e) => e.sid);
 
       if (extraIds.length > 0) {
+        const extraPlaceholders = extraIds.map((_, i) => `$${i + 1}`).join(', ');
         const checkRes = await pool.query(
-          `SELECT id, branch_id FROM users WHERE id = ANY($1::int[]) AND role = 'student_parent'`,
-          [extraIds]
+          `SELECT id, branch_id FROM users WHERE id IN (${extraPlaceholders}) AND role = 'student_parent'`,
+          extraIds
         );
         const validExtra = new Set(
           checkRes.rows
@@ -642,12 +903,13 @@ export function createMasterRouter(pool) {
       const clamp10 = (v) => Math.min(10, Math.max(1, Math.round(Number(v) || 8)));
       const ins = await pool.query(
         `INSERT INTO student_evaluations (
-           student_user_id, branch_id, stage_presence, discipline, expressions,
+           student_user_id, branch_id, course_name, stage_presence, discipline, expressions,
            confidence, uniform_compliance, deductions, notes, evaluated_by
-         ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10) RETURNING *`,
+         ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11) RETURNING *`,
         [
           studentUserId,
           stuRes.rows[0].branch_id,
+          cleanOptionalText(b.courseName ?? b.course_name),
           clamp10(b.stagePresence ?? b.stage_presence),
           clamp10(b.discipline),
           clamp10(b.expressions),
