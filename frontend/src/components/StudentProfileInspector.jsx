@@ -364,14 +364,17 @@ export default function StudentProfileInspector({
                           ? 'blue'
                           : inv.status === 'paid'
                             ? 'green'
-                            : 'red';
+                            : inv.status === 'partial'
+                              ? 'amber'
+                              : 'red';
+                      const balanceDue = Math.max(0, Number(inv.amountDue || 0) - Number(inv.amountPaid || 0));
                       const statusText =
                         inv.status === 'advance'
                           ? 'Advance'
                           : inv.status === 'paid'
                             ? 'Paid'
                             : inv.status === 'partial'
-                              ? 'Partial'
+                              ? `Partial (₹${balanceDue.toLocaleString('en-IN')} Due)`
                               : 'Pending';
                       const isUnpaid = inv.status === 'pending' || inv.status === 'partial';
                       return (
@@ -383,7 +386,14 @@ export default function StudentProfileInspector({
                               <small className="spi-bucket-tag"> ({inv.bucket})</small>
                             )}
                           </td>
-                          <td>{Number(inv.amountDue || 0).toLocaleString('en-IN')}</td>
+                          <td>
+                            {Number(inv.amountDue || 0).toLocaleString('en-IN')}
+                            {inv.status === 'partial' && (
+                              <small style={{ display: 'block', color: '#b45309', fontWeight: 600 }}>
+                                Paid ₹{Number(inv.amountPaid || 0).toLocaleString('en-IN')}
+                              </small>
+                            )}
+                          </td>
                           <td>
                             <span className={`spi-fee-pill ${statusCls}`}>{statusText}</span>
                           </td>
@@ -394,9 +404,9 @@ export default function StudentProfileInspector({
                                 type="button"
                                 className="spi-mark-btn"
                                 disabled={busyInvoiceId === inv.id}
-                                onClick={() => onMarkReceived(inv.id)}
+                                onClick={() => onMarkReceived(inv)}
                               >
-                                {busyInvoiceId === inv.id ? 'Saving...' : 'Mark Received'}
+                                {busyInvoiceId === inv.id ? 'Saving...' : inv.status === 'partial' ? 'Collect Bal' : 'Record Pay'}
                               </button>
                             ) : (
                               <span className="spi-rcpt">{inv.receiptNumber || 'Cleared'}</span>

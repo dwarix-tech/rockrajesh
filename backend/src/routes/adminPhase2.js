@@ -1173,8 +1173,15 @@ export function createAdminPhase2Router(pool, upload = null, photoService = null
       const summary = {
         advanceTotal: invoices.filter((i) => i.status === 'advance').reduce((s, i) => s + i.amountPaid, 0),
         advanceCount: invoices.filter((i) => i.status === 'advance').length,
-        paidTotal: invoices.filter((i) => i.status === 'paid').reduce((s, i) => s + i.amountPaid, 0),
+        paidTotal: invoices
+          .filter((i) => i.status === 'paid' || i.status === 'partial')
+          .reduce((s, i) => s + i.amountPaid, 0),
         paidCount: invoices.filter((i) => i.status === 'paid').length,
+        partialTotal: invoices.filter((i) => i.status === 'partial').reduce((s, i) => s + i.amountPaid, 0),
+        partialDueTotal: invoices
+          .filter((i) => i.status === 'partial')
+          .reduce((s, i) => s + Math.max(0, i.amountDue - i.amountPaid), 0),
+        partialCount: invoices.filter((i) => i.status === 'partial').length,
         pendingTotal: invoices
           .filter((i) => i.status === 'pending' || i.status === 'partial')
           .reduce((s, i) => s + Math.max(0, i.amountDue - i.amountPaid), 0),
@@ -1197,6 +1204,7 @@ export function createAdminPhase2Router(pool, upload = null, photoService = null
           paidAt: p.paid_at,
           periodLabel: p.period_label,
           bucket: p.bucket,
+          notes: p.notes || null,
         })),
       });
     } catch (err) {
@@ -1247,6 +1255,91 @@ export function createAdminPhase2Router(pool, upload = null, photoService = null
         [studentUserId, stu.branch_id, dueDate, label, amount, bucket, cleanOptionalText(body.notes)]
       );
       return res.status(201).json({ invoice: ins.rows[0] });
+    } catch (err) {
+      return next(err);
+    }
+  });
+
+  // One-step direct offline fee recording (Cash / PhonePe / UPI — Full, Advance, or Half/Partial)
+  router.post('/fees/record-offline', ...guard, async (req, res, next) => {
+    try {
+      const body = req.body || {};
+      const studentUserId = Number(body.studentUserId ?? body.student_user_id);
+      const bucket = ['monthly', 'advance', 'uniform', 'extra'].includes(body.bucket)
+        ? body.bucket
+        : 'monthly';
+      const amountPaid = Number(body.amountPaid ?? body.amount_paid);
+      const rawTotal = body.totalAmount ?? body.total_amount ?? body.amountDue ?? body.amount_due;
+      const totalAmount =
+        rawTotal !== undefined && rawTotal !== null && String(rawTotal).trim() !== ''
+          ? Number(rawTotal)
+          : amountPaid;
+      const paymentMethod = cleanOptionalText(body.paymentMethod ?? body.payment_method) || 'Cash';
+      const notes = cleanOptionalText(body.notes);
+      const cycleDate = cleanOptionalDate(body.billingCycleDate ?? body.billing_cycle_date) || toIsoDate(new Date());
+      const periodLabel =
+        cleanOptionalText(body.periodLabel ?? body.period_label) || formatPeriodLabel(cycleDate);
+
+      if (!Number.isInteger(studentUserId) || studentUserId <= 0 || !Number.isFinite(amountPaid) || amountPaid <= 0) {
+        return res.status(400).json({ error: 'Valid student and positive payment amount are required' });
+      }
+      if (!Number.isFinite(totalAmount) || totalAmount < amountPaid) {
+        return res.status(400).json({ error: 'Total fee amount must be greater than or equal to amount paid' });
+      }
+
+      const stuRes = await pool.query(
+        `SELECT id, branch_id, academy_id, full_name, mobile_number
+         FROM users WHERE id = $1 AND role = 'student_parent' LIMIT 1`,
+        [studentUserId]
+      );
+      const stu = stuRes.rows[0];
+      if (!stu) return res.status(404).json({ error: 'Student not found' });
+      if (req.user.role === 'branch_admin' && Number(stu.branch_id) !== Number(req.user.branchId)) {
+        return res.status(403).json({ error: 'Cannot record fees for another branch' });
+      }
+
+      const status =
+        amountPaid >= totalAmount
+          ? bucket === 'advance'
+            ? 'advance'
+            : 'paid'
+          : 'partial';
+      const remainingBalance = Math.max(0, totalAmount - amountPaid);
+
+      const out = await withTransaction(pool, async (client) => {
+        const invIns = await client.query(
+          `INSERT INTO fee_invoices (
+             student_user_id, branch_id, billing_cycle_date, period_label,
+             amount_due, amount_paid, bucket, status, due_date, notes
+           ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $3, $9)
+           RETURNING *`,
+          [studentUserId, stu.branch_id, cycleDate, periodLabel, totalAmount, amountPaid, bucket, status, notes]
+        );
+        const invoice = invIns.rows[0];
+        const receiptNumber = makeReceiptNumber();
+        const payIns = await client.query(
+          `INSERT INTO fee_payments (
+             invoice_id, student_user_id, amount_paid, payment_method, receipt_number, recorded_by, notes
+           ) VALUES ($1, $2, $3, $4, $5, $6, $7)
+           RETURNING *`,
+          [invoice.id, studentUserId, amountPaid, paymentMethod, receiptNumber, req.user.sub, notes]
+        );
+        return { invoice, payment: payIns.rows[0] };
+      });
+
+      const whatsappUrl = buildWhatsAppLink(
+        stu.mobile_number,
+        paymentReceiptMessage({
+          fullName: stu.full_name,
+          academyId: stu.academy_id,
+          periodLabel,
+          amountPaid,
+          receiptNumber: out.payment.receipt_number,
+          remainingBalance,
+        })
+      );
+
+      return res.status(201).json({ ...out, remainingBalance, whatsappUrl });
     } catch (err) {
       return next(err);
     }
@@ -1310,6 +1403,7 @@ export function createAdminPhase2Router(pool, upload = null, photoService = null
         return { invoice: updInv.rows[0], payment: payRes.rows[0] };
       });
 
+      const remainingBalance = Math.max(0, Number(inv.amount_due) - nextPaidTotal);
       const whatsappUrl = buildWhatsAppLink(
         inv.mobile_number,
         paymentReceiptMessage({
@@ -1318,10 +1412,11 @@ export function createAdminPhase2Router(pool, upload = null, photoService = null
           periodLabel: inv.period_label,
           amountPaid: paidAmount,
           receiptNumber: out.payment.receipt_number,
+          remainingBalance,
         })
       );
 
-      return res.json({ ...out, whatsappUrl });
+      return res.json({ ...out, remainingBalance, whatsappUrl });
     } catch (err) {
       return next(err);
     }
@@ -1927,7 +2022,10 @@ export function createAdminPhase2Router(pool, upload = null, photoService = null
         const clearedPeriods = invRes.rows
           .filter((i) => i.status === 'paid' || i.status === 'advance')
           .map((i) => i.period_label);
-        const pendingPeriods = pending.map((i) => i.period_label);
+        const pendingPeriods = pending.map((i) => {
+          const bal = Math.max(0, Number(i.amount_due) - Number(i.amount_paid || 0));
+          return i.status === 'partial' ? `${i.period_label} (Half/Bal Rs.${bal})` : i.period_label;
+        });
         const totalDue = pending.reduce((sum, i) => sum + Math.max(0, Number(i.amount_due) - Number(i.amount_paid || 0)), 0);
 
         const text = feeReminderMessage({

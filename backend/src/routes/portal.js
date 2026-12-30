@@ -117,9 +117,16 @@ export function createPortalRouter(pool) {
         notes: inv.notes,
       }));
 
-      const totalPaid = invoices
-        .filter((i) => i.status === 'paid' || i.status === 'advance')
-        .reduce((sum, i) => sum + Number(i.amountPaid || i.amountDue), 0);
+      const totalPaid = invoices.reduce(
+        (sum, i) =>
+          sum +
+          (i.status === 'paid' || i.status === 'advance'
+            ? Number(i.amountPaid || i.amountDue)
+            : i.status === 'partial'
+              ? Number(i.amountPaid || 0)
+              : 0),
+        0
+      );
       const totalPending = invoices
         .filter((i) => i.status === 'pending' || i.status === 'partial')
         .reduce((sum, i) => sum + Math.max(0, Number(i.amountDue) - Number(i.amountPaid)), 0);

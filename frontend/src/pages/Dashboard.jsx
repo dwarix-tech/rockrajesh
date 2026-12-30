@@ -531,15 +531,29 @@ export default function Dashboard() {
                     {invoices.length === 0 ? (
                       <tr><td colSpan={5} style={{ textAlign: 'center', color: '#64748b' }}>No invoices yet.</td></tr>
                     ) : (
-                      invoices.map((inv) => (
+                      invoices.map((inv) => {
+                        const bal = Math.max(0, Number(inv.amountDue || 0) - Number(inv.amountPaid || 0));
+                        return (
                         <tr key={inv.id}>
                           <td><strong>{inv.periodLabel}</strong></td>
                           <td>{formatDate(inv.billingCycleDate)}</td>
                           <td>{inv.bucket}</td>
-                          <td>₹{inv.amountDue.toLocaleString('en-IN')}</td>
-                          <td><span className={`stu-fee-badge fee-${inv.status}`}>{inv.status}</span></td>
+                          <td>
+                            <strong>₹{inv.amountDue.toLocaleString('en-IN')}</strong>
+                            {inv.status === 'partial' && (
+                              <small style={{ display: 'block', color: '#b45309', fontWeight: 600 }}>
+                                Paid ₹{inv.amountPaid.toLocaleString('en-IN')} · Bal ₹{bal.toLocaleString('en-IN')}
+                              </small>
+                            )}
+                          </td>
+                          <td>
+                            <span className={`stu-fee-badge fee-${inv.status}`}>
+                              {inv.status === 'partial' ? `Partial (₹${bal.toLocaleString('en-IN')} Due)` : inv.status}
+                            </span>
+                          </td>
                         </tr>
-                      ))
+                        );
+                      })
                     )}
                   </tbody>
                 </table>

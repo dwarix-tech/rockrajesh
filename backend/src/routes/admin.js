@@ -156,11 +156,15 @@ export function createAdminRouter(pool, upload = null, photoService = null) {
 
       const feeSummary = {
         advanceTotal: invRes.rows.filter((i) => i.status === 'advance').reduce((s, i) => s + Number(i.amount_paid || 0), 0),
-        paidTotal: invRes.rows.filter((i) => i.status === 'paid').reduce((s, i) => s + Number(i.amount_paid || 0), 0),
+        paidTotal: invRes.rows
+          .filter((i) => i.status === 'paid' || i.status === 'partial')
+          .reduce((s, i) => s + Number(i.amount_paid || 0), 0),
+        partialTotal: invRes.rows.filter((i) => i.status === 'partial').reduce((s, i) => s + Number(i.amount_paid || 0), 0),
         pendingTotal: invRes.rows
           .filter((i) => i.status === 'pending' || i.status === 'partial')
           .reduce((s, i) => s + Math.max(0, Number(i.amount_due) - Number(i.amount_paid || 0)), 0),
         paidCount: invRes.rows.filter((i) => i.status === 'paid' || i.status === 'advance').length,
+        partialCount: invRes.rows.filter((i) => i.status === 'partial').length,
         pendingCount: invRes.rows.filter((i) => i.status === 'pending' || i.status === 'partial').length,
       };
 

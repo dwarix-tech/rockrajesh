@@ -54,6 +54,103 @@ const emptyDirectStudent = {
   payment_method: 'Cash',
 };
 
+function PersonSearchPicker({
+  people = [],
+  value,
+  onChange,
+  label = 'Student *',
+  placeholder = 'Search student by name, Academy ID, mobile, or branch...',
+  emptyText = 'No matching students found.',
+  ariaLabel = 'Search students',
+}) {
+  const [query, setQuery] = useState('');
+
+  const selected = useMemo(
+    () => people.find((u) => String(u.id) === String(value)) || null,
+    [people, value]
+  );
+
+  const { visible, totalMatches } = useMemo(() => {
+    const q = query.trim().toLowerCase();
+    const list = !q
+      ? people
+      : people.filter((u) =>
+          `${u.fullName || ''} ${u.academyId || ''} ${u.mobileNumber || ''} ${u.branchName || ''}`
+            .toLowerCase()
+            .includes(q)
+        );
+    return { visible: list.slice(0, 30), totalMatches: list.length };
+  }, [people, query]);
+
+  return (
+    <div className="adm-recipient-picker">
+      <span style={{ fontSize: '0.8rem', fontWeight: 600, color: '#334155' }}>
+        {label}
+      </span>
+      {selected ? (
+        <div className="adm-recipient-chip">
+          <span>
+            <strong>{selected.fullName}</strong> ({selected.academyId})
+            {selected.branchName ? ` · ${selected.branchName}` : ''}
+            {selected.mobileNumber ? ` · ${selected.mobileNumber}` : ''}
+          </span>
+          <button
+            type="button"
+            onClick={() => {
+              onChange('');
+              setQuery('');
+            }}
+          >
+            Change
+          </button>
+        </div>
+      ) : (
+        <>
+          <input
+            type="search"
+            value={query}
+            onChange={(e) => setQuery(e.target.value)}
+            placeholder={placeholder}
+            autoFocus
+          />
+          <div className="adm-recipient-results" role="listbox" aria-label={ariaLabel}>
+            {visible.length === 0 ? (
+              <div style={{ padding: '10px 12px', fontSize: '0.82rem', color: '#64748b' }}>
+                {emptyText}
+              </div>
+            ) : (
+              visible.map((u) => (
+                <button
+                  type="button"
+                  key={u.id}
+                  className="adm-recipient-item"
+                  onClick={() => {
+                    onChange(String(u.id));
+                    setQuery('');
+                  }}
+                >
+                  <span>
+                    <strong>{u.fullName}</strong> <small>({u.academyId})</small>
+                  </span>
+                  <small>
+                    {u.branchName || 'Branch'}
+                    {u.mobileNumber ? ` · ${u.mobileNumber}` : ''}
+                  </small>
+                </button>
+              ))
+            )}
+          </div>
+          {totalMatches > visible.length && (
+            <small style={{ color: '#64748b', fontSize: '0.73rem' }}>
+              Showing top {visible.length} of {totalMatches.toLocaleString('en-IN')} students — type name, ID, or mobile to filter.
+            </small>
+          )}
+        </>
+      )}
+    </div>
+  );
+}
+
 function formatDate(iso) {
   if (!iso) return '—';
   const d = new Date(iso);
@@ -140,6 +237,21 @@ export default function AdminDashboard({ initialTab = 'dashboard' }) {
   // Module 2: Fees & Ledger
   const [feeData, setFeeData] = useState(null);
   const [feeFilter, setFeeFilter] = useState('all');
+  const [paymentModal, setPaymentModal] = useState(null);
+  const [paymentErr, setPaymentErr] = useState('');
+  const [paymentBusy, setPaymentBusy] = useState(false);
+  const [directPayModalOpen, setDirectPayModalOpen] = useState(false);
+  const [directPayErr, setDirectPayErr] = useState('');
+  const [directPayBusy, setDirectPayBusy] = useState(false);
+  const [directPayForm, setDirectPayForm] = useState({
+    studentUserId: '',
+    bucket: 'monthly',
+    periodLabel: '',
+    totalAmount: '2000',
+    amountPaid: '2000',
+    paymentMethod: 'PhonePe',
+    notes: '',
+  });
   const [extraModalOpen, setExtraModalOpen] = useState(false);
   const [extraForm, setExtraForm] = useState({
     studentUserId: '',
@@ -757,15 +869,62 @@ export default function AdminDashboard({ initialTab = 'dashboard' }) {
     }
   };
 
-  const handleMarkReceived = async (invoiceId) => {
-    setBusyId(invoiceId);
+  const openPaymentModal = (invOrId) => {
+    const inv =
+      typeof invOrId === 'object' && invOrId
+        ? invOrId
+        : (feeData?.invoices || []).find((i) => Number(i.id) === Number(invOrId)) ||
+          (studentProfileData?.fees?.invoices || []).find((i) => Number(i.id) === Number(invOrId));
+    if (!inv) return;
+    const due = Number(inv.amountDue || 0);
+    const paid = Number(inv.amountPaid || 0);
+    const remaining = Math.max(0, due - paid);
+    setPaymentErr('');
+    setPaymentModal({
+      invoiceId: inv.id,
+      studentName: inv.fullName || studentProfileData?.profile?.fullName || 'Student',
+      academyId: inv.academyId || studentProfileData?.profile?.academyId || '',
+      periodLabel: inv.periodLabel,
+      amountDue: due,
+      alreadyPaid: paid,
+      remaining,
+      amountPaid: String(remaining),
+      paymentMethod: 'PhonePe',
+      notes: '',
+    });
+  };
+
+  const handleSubmitOfflinePayment = async (e) => {
+    e.preventDefault();
+    if (!paymentModal) return;
+    setPaymentErr('');
+    const amt = Number(paymentModal.amountPaid);
+    if (!Number.isFinite(amt) || amt <= 0) {
+      setPaymentErr('Enter a valid positive amount received.');
+      return;
+    }
+    if (amt > paymentModal.remaining) {
+      setPaymentErr(`Amount cannot exceed remaining balance (₹${paymentModal.remaining}).`);
+      return;
+    }
+    setPaymentBusy(true);
+    setBusyId(paymentModal.invoiceId);
     try {
-      const res = await apiFetch(`/api/admin/fees/${invoiceId}/mark-received`, {
+      const res = await apiFetch(`/api/admin/fees/${paymentModal.invoiceId}/mark-received`, {
         method: 'POST',
-        body: { paymentMethod: 'Cash' },
+        body: {
+          amountPaid: amt,
+          paymentMethod: paymentModal.paymentMethod,
+          notes: paymentModal.notes,
+        },
       });
+      const bal = Number(res.remainingBalance || 0);
+      setPaymentModal(null);
       setToastMsg({
-        text: `Payment cleared · Receipt ${res.payment?.receipt_number}`,
+        text:
+          bal > 0
+            ? `Partial payment ₹${amt} (${res.payment?.payment_method}) recorded · Receipt ${res.payment?.receipt_number} · Balance Due ₹${bal}`
+            : `Full payment ₹${amt} (${res.payment?.payment_method}) cleared · Receipt ${res.payment?.receipt_number}`,
         whatsappUrl: res.whatsappUrl || '',
       });
       await loadDashboard();
@@ -773,14 +932,86 @@ export default function AdminDashboard({ initialTab = 'dashboard' }) {
         await loadStudentProfile(selectedStudentId);
       }
     } catch (err) {
-      setDataError(err.message || 'Could not mark payment received');
+      setPaymentErr(err.message || 'Could not record payment');
     } finally {
+      setPaymentBusy(false);
       setBusyId(null);
+    }
+  };
+
+  const openDirectOfflinePayModal = (preselectedStudentId = '') => {
+    const stuId = preselectedStudentId ? String(preselectedStudentId) : '';
+    const currentMonth = new Date().toLocaleDateString('en-IN', { month: 'short', year: 'numeric' });
+    setDirectPayErr('');
+    setDirectPayForm({
+      studentUserId: stuId,
+      bucket: 'monthly',
+      periodLabel: `${currentMonth} Monthly Fee`,
+      totalAmount: '2000',
+      amountPaid: '2000',
+      paymentMethod: 'PhonePe',
+      notes: '',
+    });
+    setDirectPayModalOpen(true);
+  };
+
+  const handleCreateDirectOfflinePayment = async (e) => {
+    e.preventDefault();
+    setDirectPayErr('');
+    const paid = Number(directPayForm.amountPaid);
+    const total = directPayForm.totalAmount === '' ? paid : Number(directPayForm.totalAmount);
+    if (!directPayForm.studentUserId) {
+      setDirectPayErr('Please select a student.');
+      return;
+    }
+    if (!Number.isFinite(paid) || paid <= 0) {
+      setDirectPayErr('Please enter a valid positive payment amount.');
+      return;
+    }
+    if (!Number.isFinite(total) || total < paid) {
+      setDirectPayErr('Total fee amount must be greater than or equal to amount paid.');
+      return;
+    }
+    setDirectPayBusy(true);
+    try {
+      const res = await apiFetch('/api/admin/fees/record-offline', {
+        method: 'POST',
+        body: {
+          studentUserId: Number(directPayForm.studentUserId),
+          bucket: directPayForm.bucket,
+          periodLabel: directPayForm.periodLabel,
+          totalAmount: total,
+          amountPaid: paid,
+          paymentMethod: directPayForm.paymentMethod,
+          notes: directPayForm.notes || undefined,
+        },
+      });
+      setDirectPayModalOpen(false);
+      const bal = Number(res.remainingBalance || 0);
+      setToastMsg({
+        text:
+          bal > 0
+            ? `Offline partial payment ₹${paid} (${res.payment?.payment_method}) recorded · Receipt ${res.payment?.receipt_number} · Balance Due ₹${bal}`
+            : `Offline payment ₹${paid} (${res.payment?.payment_method}) recorded · Receipt ${res.payment?.receipt_number}`,
+        whatsappUrl: res.whatsappUrl || '',
+      });
+      await loadDashboard();
+      if (selectedStudentId) {
+        await loadStudentProfile(selectedStudentId);
+      }
+    } catch (err) {
+      setDirectPayErr(err.message || 'Could not record offline payment');
+    } finally {
+      setDirectPayBusy(false);
     }
   };
 
   const handleAddExtraFee = async (e) => {
     e.preventDefault();
+    if (!extraForm.studentUserId) {
+      setDataError('Please select a student before adding an extra fee.');
+      return;
+    }
     try {
       await apiFetch('/api/admin/fees/extra', {
         method: 'POST',
@@ -954,6 +1185,7 @@ export default function AdminDashboard({ initialTab = 'dashboard' }) {
     const all = (feeData?.invoices || []).filter(matchesSearch);
     if (feeFilter === 'advance') return all.filter((i) => i.status === 'advance');
     if (feeFilter === 'paid') return all.filter((i) => i.status === 'paid');
+    if (feeFilter === 'partial') return all.filter((i) => i.status === 'partial');
     if (feeFilter === 'pending') return all.filter((i) => i.status === 'pending' || i.status === 'partial');
     if (feeFilter === 'extra') return all.filter((i) => i.bucket === 'uniform' || i.bucket === 'extra');
     return all;
@@ -1314,7 +1546,7 @@ export default function AdminDashboard({ initialTab = 'dashboard' }) {
                 });
                 setDirectModalOpen(true);
               }}
-              onMarkReceived={handleMarkReceived}
+              onMarkReceived={openPaymentModal}
               onBranchSelect={(branchId) => {
                 setSelectedBranchId(branchId);
               }}
@@ -1665,15 +1897,22 @@ export default function AdminDashboard({ initialTab = 'dashboard' }) {
                   <div className="adm-panel-head">
                     <h2>Cycle-Based Monthly Fee Ledger</h2>
                     <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+                      <button
+                        type="button"
+                        className="adm-btn-gold sm"
+                        onClick={() => openDirectOfflinePayModal()}
+                      >
+                        + Record Offline Payment
+                      </button>
                       <button type="button" className="adm-btn-light sm" onClick={handleSyncFeeCycles}>
                         Sync Monthly Cycles
                       </button>
                       <button
                         type="button"
-                        className="adm-btn-gold sm"
+                        className="adm-btn-light sm"
                         onClick={() => {
                           setExtraForm({
-                            studentUserId: String(dashboard?.students?.[0]?.id || ''),
+                            studentUserId: '',
                             bucket: 'uniform',
                             periodLabel: 'Academy Uniform Set',
                             amountDue: '800',
@@ -1686,7 +1925,7 @@ export default function AdminDashboard({ initialTab = 'dashboard' }) {
                     </div>
                   </div>
 
-                  <div className="adm-fee-buckets">
+                  <div className="adm-fee-buckets four">
                     <button
                       type="button"
                       className={`adm-bucket blue ${feeFilter === 'advance' ? 'on' : ''}`}
@@ -1700,15 +1939,23 @@ export default function AdminDashboard({ initialTab = 'dashboard' }) {
                       className={`adm-bucket green ${feeFilter === 'paid' ? 'on' : ''}`}
                       onClick={() => setFeeFilter(feeFilter === 'paid' ? 'all' : 'paid')}
                     >
-                      <span>Green · Paid / Cleared</span>
+                      <span>Green · Full Paid</span>
                       <strong>₹{(fSum.paidTotal || 0).toLocaleString('en-IN')} ({fSum.paidCount || 0})</strong>
+                    </button>
+                    <button
+                      type="button"
+                      className={`adm-bucket amber ${feeFilter === 'partial' ? 'on' : ''}`}
+                      onClick={() => setFeeFilter(feeFilter === 'partial' ? 'all' : 'partial')}
+                    >
+                      <span>Amber · Half / Partial Paid</span>
+                      <strong>₹{(fSum.partialTotal || 0).toLocaleString('en-IN')} ({fSum.partialCount || 0})</strong>
                     </button>
                     <button
                       type="button"
                       className={`adm-bucket red ${feeFilter === 'pending' ? 'on' : ''}`}
                       onClick={() => setFeeFilter(feeFilter === 'pending' ? 'all' : 'pending')}
                     >
-                      <span>Red · Pending Dues</span>
+                      <span>Red · Unpaid &amp; Balance Due</span>
                       <strong>₹{(fSum.pendingTotal || 0).toLocaleString('en-IN')} ({fSum.pendingCount || 0})</strong>
                     </button>
                   </div>
@@ -1720,7 +1967,7 @@ export default function AdminDashboard({ initialTab = 'dashboard' }) {
                           <th>Student</th>
                           <th>Branch</th>
                           <th>Cycle / Label</th>
-                          <th>Amount</th>
+                          <th>Amount / Balance</th>
                           <th>Ledger Color</th>
                           <th>Action</th>
                         </tr>
@@ -1729,7 +1976,9 @@ export default function AdminDashboard({ initialTab = 'dashboard' }) {
                         {filteredInvoices.length === 0 ? (
                           <tr><td colSpan={6} style={{ textAlign: 'center', color: '#64748b' }}>No fee invoices in this bucket yet.</td></tr>
                         ) : (
-                          filteredInvoices.map((inv) => (
+                          filteredInvoices.map((inv) => {
+                            const balanceDue = Math.max(0, Number(inv.amountDue || 0) - Number(inv.amountPaid || 0));
+                            return (
                             <tr key={inv.id}>
                               <td>
                                 <div className="adm-cell-stack">
@@ -1746,13 +1995,21 @@ export default function AdminDashboard({ initialTab = 'dashboard' }) {
                               </td>
                               <td>
                                 <strong>₹{inv.amountDue.toLocaleString('en-IN')}</strong>
-                                {inv.amountPaid > 0 && inv.status !== 'paid' && inv.status !== 'advance' && (
-                                  <small style={{ display: 'block', color: '#64748b' }}>Paid ₹{inv.amountPaid}</small>
+                                {inv.status === 'partial' && (
+                                  <small style={{ display: 'block', color: '#b45309', fontWeight: 600 }}>
+                                    Paid ₹{inv.amountPaid.toLocaleString('en-IN')} · Due ₹{balanceDue.toLocaleString('en-IN')}
+                                  </small>
                                 )}
                               </td>
                               <td>
                                 <span className={`adm-status fee-${inv.status}`}>
-                                  {inv.status === 'advance' ? 'Blue · Advance' : inv.status === 'paid' ? 'Green · Paid' : 'Red · Pending'}
+                                  {inv.status === 'advance'
+                                    ? 'Blue · Advance'
+                                    : inv.status === 'paid'
+                                      ? 'Green · Full Paid'
+                                      : inv.status === 'partial'
+                                        ? `Amber · Partial (₹${balanceDue.toLocaleString('en-IN')} Due)`
+                                        : 'Red · Unpaid'}
                                 </span>
                               </td>
                               <td>
@@ -1761,14 +2018,43 @@ export default function AdminDashboard({ initialTab = 'dashboard' }) {
                                     type="button"
                                     className="adm-btn-gold sm"
                                     disabled={busyId === inv.id}
-                                    onClick={() => handleMarkReceived(inv.id)}
+                                    onClick={() => openPaymentModal(inv)}
                                   >
-                                    {busyId === inv.id ? 'Saving...' : 'Mark Received'}
+                                    {inv.status === 'partial' ? 'Collect Balance' : 'Record Payment'}
                                   </button>
                                 ) : (
                                   <span style={{ fontSize: '0.76rem', color: '#15803d', fontWeight: 600 }}>Cleared ✓</span>
                                 )}
                               </td>
+                            </tr>
+                            );
+                          })
+                        )}
+                      </tbody>
+                    </table>
+                  </div>
+
+                  <h3 style={{ fontSize: '0.94rem', margin: '20px 0 10px' }}>
+                    Offline Payment Receipts (Cash / PhonePe / UPI)
+                  </h3>
+                  <div className="adm-table-wrap">
+                    <table className="adm-table">
+                      <thead>
+                        <tr><th>Receipt No.</th><th>Student</th><th>Month / Fee</th><th>Amount Paid</th><th>Mode</th><th>Notes</th><th>Paid On</th></tr>
+                      </thead>
+                      <tbody>
+                        {(feeData?.payments || []).length === 0 ? (
+                          <tr><td colSpan={7} style={{ textAlign: 'center', color: '#64748b' }}>No offline payments recorded yet.</td></tr>
+                        ) : (
+                          (feeData?.payments || []).filter(matchesSearch).map((p) => (
+                            <tr key={p.id}>
+                              <td><code className="adm-id-code">{p.receiptNumber}</code></td>
+                              <td><strong>{p.fullName}</strong> <small>({p.academyId})</small></td>
+                              <td>{p.periodLabel}</td>
+                              <td><strong>₹{Number(p.amountPaid || 0).toLocaleString('en-IN')}</strong></td>
+                              <td><span className="adm-status st-active">{p.paymentMethod}</span></td>
+                              <td><small>{p.notes || '—'}</small></td>
+                              <td>{formatDate(p.paidAt)}</td>
                             </tr>
                           ))
                         )}
@@ -2482,20 +2768,107 @@ export default function AdminDashboard({ initialTab = 'dashboard' }) {
         </div>
       )}
 
+      {/* OFFLINE PAYMENT MODAL (Full / Half / PhonePe / Cash) */}
+      {paymentModal && (
+        <div className="adm-modal-backdrop" onClick={() => setPaymentModal(null)}>
+          <div className="adm-modal" onClick={(e) => e.stopPropagation()}>
+            <div className="adm-modal-head">
+              <h3>Record Offline Fee Payment</h3>
+              <button type="button" onClick={() => setPaymentModal(null)}>×</button>
+            </div>
+            <form className="adm-modal-form" onSubmit={handleSubmitOfflinePayment}>
+              <div className="adm-pay-summary">
+                <strong>{paymentModal.studentName} ({paymentModal.academyId})</strong>
+                <span>For: <strong>{paymentModal.periodLabel}</strong></span>
+                <small>
+                  Total: ₹{paymentModal.amountDue.toLocaleString('en-IN')} · Paid: ₹{paymentModal.alreadyPaid.toLocaleString('en-IN')} · Remaining Due: <strong>₹{paymentModal.remaining.toLocaleString('en-IN')}</strong>
+                </small>
+              </div>
+
+              <div>
+                <span style={{ fontSize: '0.8rem', fontWeight: 600, color: '#334155', display: 'block', marginBottom: 6 }}>
+                  Payment Type (Quick Select)
+                </span>
+                <div className="adm-pay-quick-row">
+                  <button
+                    type="button"
+                    className={`adm-filter-pill ${Number(paymentModal.amountPaid) === paymentModal.remaining ? 'active' : ''}`}
+                    onClick={() => setPaymentModal((p) => ({ ...p, amountPaid: String(p.remaining) }))}
+                  >
+                    Full Balance (₹{paymentModal.remaining})
+                  </button>
+                  {paymentModal.remaining >= 2 && (
+                    <button
+                      type="button"
+                      className={`adm-filter-pill ${Number(paymentModal.amountPaid) === Math.round(paymentModal.remaining / 2) ? 'active' : ''}`}
+                      onClick={() => setPaymentModal((p) => ({ ...p, amountPaid: String(Math.round(p.remaining / 2)) }))}
+                    >
+                      Half / 50% (₹{Math.round(paymentModal.remaining / 2)})
+                    </button>
+                  )}
+                </div>
+              </div>
+
+              <div className="adm-two-col">
+                <label>
+                  <span>Amount Received (₹) *</span>
+                  <input
+                    type="number"
+                    min={1}
+                    max={paymentModal.remaining}
+                    value={paymentModal.amountPaid}
+                    onChange={(e) => setPaymentModal((p) => ({ ...p, amountPaid: e.target.value }))}
+                  />
+                </label>
+                <label>
+                  <span>Offline Mode *</span>
+                  <select
+                    value={paymentModal.paymentMethod}
+                    onChange={(e) => setPaymentModal((p) => ({ ...p, paymentMethod: e.target.value }))}
+                  >
+                    <option value="PhonePe">PhonePe</option>
+                    <option value="Cash">Liquid Cash</option>
+                    <option value="GPay / UPI">GPay / UPI</option>
+                    <option value="Bank Transfer">Bank Transfer</option>
+                  </select>
+                </label>
+              </div>
+
+              <label>
+                <span>Transaction Ref / Notes (Optional)</span>
+                <input
+                  value={paymentModal.notes}
+                  onChange={(e) => setPaymentModal((p) => ({ ...p, notes: e.target.value }))}
+                  placeholder="e.g. PhonePe Txn #12345 or Paid half cash at branch"
+                />
+              </label>
+
+              {paymentErr && <div className="adm-error-banner">{paymentErr}</div>}
+
+              <div className="adm-modal-actions">
+                <button type="button" className="adm-btn-light" onClick={() => setPaymentModal(null)}>Cancel</button>
+                <button type="submit" className="adm-btn-gold" disabled={paymentBusy}>
+                  {paymentBusy ? 'Saving...' : `Save ₹${Number(paymentModal.amountPaid || 0).toLocaleString('en-IN')} Payment`}
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
+
       {/* EXTRA / UNIFORM FEE MODAL */}
       {extraModalOpen && (
         <div className="adm-modal-backdrop" onClick={() => setExtraModalOpen(false)}>
           <div className="adm-modal" onClick={(e) => e.stopPropagation()}>
             <div className="adm-modal-head"><h3>Add Uniform / Extra Fee</h3><button type="button" onClick={() => setExtraModalOpen(false)}>×</button></div>
             <form className="adm-modal-form" onSubmit={handleAddExtraFee}>
-              <label>
-                <span>Student *</span>
-                <select value={extraForm.studentUserId} onChange={(e) => setExtraForm((f) => ({ ...f, studentUserId: e.target.value }))}>
-                  {(dashboard?.students || []).map((s) => (
-                    <option key={s.id} value={s.id}>{s.fullName} ({s.academyId})</option>
-                  ))}
-                </select>
-              </label>
+              <PersonSearchPicker
+                people={dashboard?.students || []}
+                value={extraForm.studentUserId}
+                onChange={(id) => setExtraForm((f) => ({ ...f, studentUserId: id }))}
+                label="Student Search *"
+                ariaLabel="Search students for extra fee"
+              />
               <label>
                 <span>Fee Bucket</span>
                 <select value={extraForm.bucket} onChange={(e) => setExtraForm((f) => ({ ...f, bucket: e.target.value }))}>
@@ -2508,6 +2881,115 @@ export default function AdminDashboard({ initialTab = 'dashboard' }) {
               <div className="adm-modal-actions">
                 <button type="button" className="adm-btn-light" onClick={() => setExtraModalOpen(false)}>Cancel</button>
                 <button type="submit" className="adm-btn-gold">Add Invoice</button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
+
+      {/* DIRECT OFFLINE PAYMENT MODAL (PhonePe / Liquid Cash — Immediate Portal Receipt) */}
+      {directPayModalOpen && (
+        <div className="adm-modal-backdrop" onClick={() => setDirectPayModalOpen(false)}>
+          <div className="adm-modal" onClick={(e) => e.stopPropagation()}>
+            <div className="adm-modal-head">
+              <h3>Record Offline Payment (Cash / PhonePe)</h3>
+              <button type="button" onClick={() => setDirectPayModalOpen(false)}>×</button>
+            </div>
+            <form className="adm-modal-form" onSubmit={handleCreateDirectOfflinePayment}>
+              <PersonSearchPicker
+                people={dashboard?.students || []}
+                value={directPayForm.studentUserId}
+                onChange={(id) => setDirectPayForm((f) => ({ ...f, studentUserId: id }))}
+                label="Student Search *"
+                ariaLabel="Search students for offline payment"
+              />
+
+              <div className="adm-two-col">
+                <label>
+                  <span>Payment Type</span>
+                  <select
+                    value={directPayForm.bucket}
+                    onChange={(e) => setDirectPayForm((f) => ({ ...f, bucket: e.target.value }))}
+                  >
+                    <option value="monthly">Monthly Fee</option>
+                    <option value="advance">Advance Payment</option>
+                    <option value="uniform">Uniform Fee</option>
+                    <option value="extra">Special / Event / Exam Fee</option>
+                  </select>
+                </label>
+                <label>
+                  <span>Offline Mode *</span>
+                  <select
+                    value={directPayForm.paymentMethod}
+                    onChange={(e) => setDirectPayForm((f) => ({ ...f, paymentMethod: e.target.value }))}
+                  >
+                    <option value="PhonePe">PhonePe</option>
+                    <option value="Cash">Liquid Cash</option>
+                    <option value="GPay / UPI">GPay / UPI</option>
+                    <option value="Bank Transfer">Bank Transfer</option>
+                  </select>
+                </label>
+              </div>
+
+              <label>
+                <span>For Month / Description *</span>
+                <input
+                  value={directPayForm.periodLabel}
+                  onChange={(e) => setDirectPayForm((f) => ({ ...f, periodLabel: e.target.value }))}
+                  placeholder="e.g. Dec 2026 Monthly Fee"
+                  required
+                />
+              </label>
+
+              <div className="adm-two-col">
+                <label>
+                  <span>Amount Paid Offline (₹) *</span>
+                  <input
+                    type="number"
+                    min={1}
+                    value={directPayForm.amountPaid}
+                    onChange={(e) => {
+                      const val = e.target.value;
+                      setDirectPayForm((f) => ({
+                        ...f,
+                        amountPaid: val,
+                        totalAmount: Number(f.totalAmount || 0) < Number(val || 0) || f.totalAmount === f.amountPaid ? val : f.totalAmount,
+                      }));
+                    }}
+                    required
+                  />
+                </label>
+                <label>
+                  <span>Total Fee Amount (₹)</span>
+                  <input
+                    type="number"
+                    min={1}
+                    value={directPayForm.totalAmount}
+                    onChange={(e) => setDirectPayForm((f) => ({ ...f, totalAmount: e.target.value }))}
+                    placeholder="Same as paid if full payment"
+                  />
+                  <small style={{ color: '#64748b', fontSize: '0.72rem' }}>
+                    Keep equal to paid amount for Full Paid, or enter higher total (e.g. 4000) to record Partial payment.
+                  </small>
+                </label>
+              </div>
+
+              <label>
+                <span>Transaction Ref / Notes (Optional)</span>
+                <input
+                  value={directPayForm.notes}
+                  onChange={(e) => setDirectPayForm((f) => ({ ...f, notes: e.target.value }))}
+                  placeholder="e.g. PhonePe UTR #9911 or Cash received at desk"
+                />
+              </label>
+
+              {directPayErr && <div className="adm-error-banner">{directPayErr}</div>}
+
+              <div className="adm-modal-actions">
+                <button type="button" className="adm-btn-light" onClick={() => setDirectPayModalOpen(false)}>Cancel</button>
+                <button type="submit" className="adm-btn-gold" disabled={directPayBusy}>
+                  {directPayBusy ? 'Recording...' : `Record ₹${Number(directPayForm.amountPaid || 0).toLocaleString('en-IN')} Payment`}
+                </button>
               </div>
             </form>
           </div>

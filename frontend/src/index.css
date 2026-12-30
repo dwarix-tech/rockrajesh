@@ -10447,3 +10447,60 @@ body {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 }
+
+/* Offline Full / Partial Payment Ledger Styles */
+.adm-fee-buckets.four {
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+}
+
+.adm-bucket.amber {
+  background: #fffbeb;
+  color: #b45309;
+  border-color: #fde68a;
+}
+
+.fee-partial,
+.stu-fee-badge.fee-partial,
+.spi-fee-pill.amber {
+  background: #fef3c7 !important;
+  color: #b45309 !important;
+}
+
+.adm-pay-summary {
+  background: #f8fafc;
+  border: 1px solid #e2e8f0;
+  border-radius: 10px;
+  padding: 10px 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+
+.adm-pay-summary strong {
+  color: #0f172a;
+  font-size: 0.9rem;
+}
+
+.adm-pay-summary span,
+.adm-pay-summary small {
+  font-size: 0.78rem;
+  color: #475569;
+}
+
+.adm-pay-quick-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+@media (max-width: 900px) {
+  .adm-fee-buckets.four {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+@media (max-width: 600px) {
+  .adm-fee-buckets.four {
+    grid-template-columns: 1fr;
+  }
+}

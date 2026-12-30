@@ -1225,4 +1225,95 @@ test('Phase 1: migrations, branches seed, concurrency-safe IDs, multi-identifier
   assert.ok(kuchipudiProg);
   assert.equal(kuchipudiProg.overallScore, 94);
   assert.equal(kuchipudiProg.grade, 'A+');
+
+  // Offline half/partial PhonePe payment + remaining balance Cash payment + WhatsApp reminder check
+  const extraInvRes = await fetch(`${baseUrl}/api/admin/fees/extra`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', Cookie: adminCookie },
+    body: JSON.stringify({
+      studentUserId: directStuPhotoBody.user.id,
+      bucket: 'extra',
+      periodLabel: 'Jan 2027 Monthly Fee',
+      amountDue: 1500,
+    }),
+  });
+  assert.equal(extraInvRes.status, 201);
+  const extraInv = (await extraInvRes.json()).invoice;
+
+  const halfPayRes = await fetch(`${baseUrl}/api/admin/fees/${extraInv.id}/mark-received`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', Cookie: adminCookie },
+    body: JSON.stringify({
+      amountPaid: 750,
+      paymentMethod: 'PhonePe',
+      notes: 'PhonePe Txn #9988',
+    }),
+  });
+  assert.equal(halfPayRes.status, 200);
+  const halfPayBody = await halfPayRes.json();
+  assert.equal(halfPayBody.invoice.status, 'partial');
+  assert.equal(halfPayBody.remainingBalance, 750);
+  assert.equal(halfPayBody.payment.payment_method, 'PhonePe');
+
+  const partialReminderRes = await fetch(`${baseUrl}/api/admin/notifications/whatsapp-reminders`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', Cookie: adminCookie },
+    body: JSON.stringify({ branchId: byName['Pulla'].id, mode: 'pending_fees' }),
+  });
+  assert.equal(partialReminderRes.status, 200);
+  const partialReminderBody = await partialReminderRes.json();
+  const stuReminder = partialReminderBody.notifications.find((n) => n.studentUserId === directStuPhotoBody.user.id);
+  assert.ok(stuReminder);
+  assert.equal(stuReminder.totalDue, 750);
+
+  const remPayRes = await fetch(`${baseUrl}/api/admin/fees/${extraInv.id}/mark-received`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', Cookie: adminCookie },
+    body: JSON.stringify({
+      amountPaid: 750,
+      paymentMethod: 'Cash',
+    }),
+  });
+  assert.equal(remPayRes.status, 200);
+  const remPayBody = await remPayRes.json();
+  assert.equal(remPayBody.invoice.status, 'paid');
+  assert.equal(remPayBody.remainingBalance, 0);
+
+  // One-step direct offline payment (e.g., ₹2,000 paid via PhonePe) immediately visible in Student Portal
+  const directOfflineRes = await fetch(`${baseUrl}/api/admin/fees/record-offline`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', Cookie: adminCookie },
+    body: JSON.stringify({
+      studentUserId: regStuBody.user.id,
+      bucket: 'monthly',
+      periodLabel: 'Jan 2027 Monthly Fee',
+      totalAmount: 2000,
+      amountPaid: 2000,
+      paymentMethod: 'PhonePe',
+      notes: 'Offline PhonePe transfer at branch',
+    }),
+  });
+  assert.equal(directOfflineRes.status, 201);
+  const directOfflineBody = await directOfflineRes.json();
+  assert.equal(directOfflineBody.invoice.status, 'paid');
+  assert.equal(directOfflineBody.invoice.amount_paid, 2000);
+  assert.equal(directOfflineBody.payment.payment_method, 'PhonePe');
+  assert.equal(directOfflineBody.remainingBalance, 0);
+
+  const portalAfterDirectRes = await fetch(`${baseUrl}/api/portal/dashboard`, {
+    headers: { Cookie: studentCookie },
+  });
+  assert.equal(portalAfterDirectRes.status, 200);
+  const portalAfterDirect = await portalAfterDirectRes.json();
+  assert.ok(portalAfterDirect.feeSummary.totalPaid >= 2000);
+  const directInvInPortal = portalAfterDirect.invoices.find((i) => i.periodLabel === 'Jan 2027 Monthly Fee');
+  assert.ok(directInvInPortal);
+  assert.equal(directInvInPortal.status, 'paid');
+  assert.equal(Number(directInvInPortal.amountPaid), 2000);
+  const directPayReceipt = portalAfterDirect.payments.find(
+    (p) => p.receiptNumber === directOfflineBody.payment.receipt_number
+  );
+  assert.ok(directPayReceipt);
+  assert.equal(Number(directPayReceipt.amountPaid), 2000);
+  assert.equal(directPayReceipt.paymentMethod, 'PhonePe');
 });
