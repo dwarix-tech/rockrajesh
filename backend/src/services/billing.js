@@ -220,6 +220,9 @@ export async function syncCycleInvoicesForStudent(client, plan, joiningDate, ref
 
 export async function syncAllCycleInvoices(pool, { branchId = null, referenceDate = new Date() } = {}) {
   return withTransaction(pool, async (client) => {
+    // Serialize concurrent sync calls in PostgreSQL so rapid clicks cannot create duplicate cycle invoices
+    await client.query(`SELECT pg_advisory_xact_lock(987654321)`).catch(() => {});
+
     const params = [];
     let where = `WHERE fp.is_active = TRUE AND u.status = 'active'`;
     if (branchId) {

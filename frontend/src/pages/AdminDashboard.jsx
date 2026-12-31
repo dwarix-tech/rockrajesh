@@ -247,6 +247,7 @@ export default function AdminDashboard({ initialTab = 'dashboard' }) {
   const [paymentModal, setPaymentModal] = useState(null);
   const [paymentErr, setPaymentErr] = useState('');
   const [paymentBusy, setPaymentBusy] = useState(false);
+  const [syncingCycles, setSyncingCycles] = useState(false);
   const [directPayModalOpen, setDirectPayModalOpen] = useState(false);
   const [directPayErr, setDirectPayErr] = useState('');
   const [directPayBusy, setDirectPayBusy] = useState(false);
@@ -906,6 +907,8 @@ export default function AdminDashboard({ initialTab = 'dashboard' }) {
   };
 
   const handleSyncFeeCycles = async () => {
+    if (syncingCycles) return;
+    setSyncingCycles(true);
     setDataError('');
     try {
       const res = await apiFetch('/api/admin/fees/sync-cycles', {
@@ -919,6 +922,8 @@ export default function AdminDashboard({ initialTab = 'dashboard' }) {
       await loadDashboard();
     } catch (err) {
       setDataError(err.message || 'Cycle sync failed');
+    } finally {
+      setSyncingCycles(false);
     }
   };
 
@@ -2165,8 +2170,8 @@ export default function AdminDashboard({ initialTab = 'dashboard' }) {
                       >
                         + Record Offline Payment
                       </button>
-                      <button type="button" className="adm-btn-light sm" onClick={handleSyncFeeCycles}>
-                        Sync Monthly Cycles
+                      <button type="button" className="adm-btn-light sm" disabled={syncingCycles} onClick={handleSyncFeeCycles}>
+                        {syncingCycles ? 'Syncing...' : 'Sync Monthly Cycles'}
                       </button>
                       <button
                         type="button"
