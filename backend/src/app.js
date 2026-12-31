@@ -62,8 +62,8 @@ export function createApp(options = {}) {
   app.use('/api', createProgressCardRouter(pool));
   app.use('/api/auth', createAuthRouter(pool, upload, photoService));
   app.use('/api/admin', createAdminRouter(pool, upload, photoService));
-  app.use('/api/master', createMasterRouter(pool));
-  app.use('/api/portal', createPortalRouter(pool));
+  app.use('/api/master', createMasterRouter(pool, upload, photoService));
+  app.use('/api/portal', createPortalRouter(pool, upload, photoService));
   app.use('/api/enquiries', createEnquiriesRouter(pool));
 
   app.use('/api/*', (_req, res) => {

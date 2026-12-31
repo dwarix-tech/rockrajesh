@@ -199,9 +199,15 @@ export default function AdminDashboard({ initialTab = 'dashboard' }) {
     joining_date: new Date().toISOString().slice(0, 10),
     courses: ['Kuchipudi'],
     custom_monthly_fee: '',
+    fee_after_concession: '',
     sibling_concession: '0',
     concession_notes: '',
-    initial_advance_paid: true,
+    initial_advance_paid: false,
+    advance_paid: 'no',
+    advance_amount: '',
+    advance_paid_at: new Date().toISOString().slice(0, 10),
+    previous_pending_amount: '',
+    previous_pending_notes: '',
     payment_method: 'Cash',
   });
 
@@ -259,6 +265,21 @@ export default function AdminDashboard({ initialTab = 'dashboard' }) {
     bucket: 'uniform',
     periodLabel: 'Academy Uniform Set',
     amountDue: '800',
+  });
+  const [olderFeeModalOpen, setOlderFeeModalOpen] = useState(false);
+  const [olderFeeBusy, setOlderFeeBusy] = useState(false);
+  const [olderFeeErr, setOlderFeeErr] = useState('');
+  const [olderFeeForm, setOlderFeeForm] = useState({
+    studentUserId: '',
+    bucket: 'monthly',
+    periodLabel: '',
+    billingCycleDate: new Date().toISOString().slice(0, 10),
+    amountDue: '1500',
+    status: 'pending',
+    amountPaid: '',
+    paymentMethod: 'Cash',
+    paidAt: new Date().toISOString().slice(0, 10),
+    notes: '',
   });
 
   // Module 3: Batches & Attendance
@@ -495,14 +516,24 @@ export default function AdminDashboard({ initialTab = 'dashboard' }) {
 
   const openReviewModal = (row) => {
     const defaultFee = row.branchCode === 1000 || row.branchCode === 2000 ? '1500' : '1200';
+    const actualFee = row.feePlan?.monthlyAmount ? String(row.feePlan.monthlyAmount) : defaultFee;
+    const concession = row.feePlan?.siblingConcession ? Number(row.feePlan.siblingConcession) : 0;
+    const afterConcession = String(Math.max(0, Number(actualFee) - concession));
+    const todayIso = new Date().toISOString().slice(0, 10);
     setReviewUser(row);
     setApproveForm({
-      joining_date: new Date().toISOString().slice(0, 10),
+      joining_date: todayIso,
       courses: row.enrollments?.length ? row.enrollments.map((e) => e.courseName) : ['Kuchipudi'],
-      custom_monthly_fee: row.feePlan?.monthlyAmount ? String(row.feePlan.monthlyAmount) : defaultFee,
-      sibling_concession: row.feePlan?.siblingConcession ? String(row.feePlan.siblingConcession) : '0',
+      custom_monthly_fee: actualFee,
+      fee_after_concession: afterConcession,
+      sibling_concession: String(concession),
       concession_notes: '',
-      initial_advance_paid: true,
+      initial_advance_paid: false,
+      advance_paid: 'no',
+      advance_amount: '',
+      advance_paid_at: todayIso,
+      previous_pending_amount: '',
+      previous_pending_notes: '',
       payment_method: 'Cash',
     });
   };
@@ -567,8 +598,19 @@ export default function AdminDashboard({ initialTab = 'dashboard' }) {
       if (directForm.joining_date) payload.append('joining_date', directForm.joining_date);
       payload.append('courses', (directForm.courses || []).join(','));
       if (directForm.custom_monthly_fee !== '') payload.append('custom_monthly_fee', directForm.custom_monthly_fee);
-      payload.append('sibling_concession', directForm.sibling_concession || '0');
-      payload.append('initial_advance_paid', directForm.initial_advance_paid ? 'true' : 'false');
+      const actualFee = Number(directForm.custom_monthly_fee || 0);
+      const afterFee =
+        directForm.fee_after_concession !== undefined && directForm.fee_after_concession !== ''
+          ? Number(directForm.fee_after_concession)
+          : actualFee;
+      const computedConcession = actualFee > 0 ? Math.max(0, actualFee - afterFee) : Number(directForm.sibling_concession || 0);
+      payload.append('sibling_concession', String(computedConcession));
+      const hasAdv = directForm.advance_paid === 'yes' && Number(directForm.advance_amount) > 0;
+      payload.append('initial_advance_paid', hasAdv ? 'true' : 'false');
+      if (hasAdv) payload.append('advance_amount', directForm.advance_amount);
+      if (hasAdv && directForm.advance_paid_at) payload.append('advance_paid_at', directForm.advance_paid_at);
+      if (directForm.previous_pending_amount) payload.append('previous_pending_amount', directForm.previous_pending_amount);
+      if (directForm.previous_pending_notes?.trim()) payload.append('previous_pending_notes', directForm.previous_pending_notes.trim());
       payload.append('payment_method', directForm.payment_method || 'Cash');
       if (directPhotoFile) payload.append('photo', directPhotoFile);
 
@@ -891,6 +933,7 @@ export default function AdminDashboard({ initialTab = 'dashboard' }) {
       remaining,
       amountPaid: String(remaining),
       paymentMethod: 'PhonePe',
+      paidAt: new Date().toISOString().slice(0, 10),
       notes: '',
     });
   };
@@ -916,6 +959,7 @@ export default function AdminDashboard({ initialTab = 'dashboard' }) {
         body: {
           amountPaid: amt,
           paymentMethod: paymentModal.paymentMethod,
+          paidAt: paymentModal.paidAt || undefined,
           notes: paymentModal.notes,
         },
       });
@@ -940,6 +984,108 @@ export default function AdminDashboard({ initialTab = 'dashboard' }) {
     }
   };
 
+  const handleQuickMarkPaid = async (inv) => {
+    const balanceDue = Math.max(0, Number(inv.amountDue || 0) - Number(inv.amountPaid || 0));
+    if (balanceDue <= 0) return;
+    setBusyId(inv.id);
+    setDataError('');
+    try {
+      const res = await apiFetch(`/api/admin/fees/${inv.id}/mark-received`, {
+        method: 'POST',
+        body: {
+          amountPaid: balanceDue,
+          paymentMethod: 'Cash',
+          notes: 'Marked paid from Fee Ledger',
+        },
+      });
+      setToastMsg({
+        text: `Marked Paid · ₹${balanceDue.toLocaleString('en-IN')} cleared for ${inv.fullName} (${inv.periodLabel}) · Receipt ${res.payment?.receipt_number}`,
+        whatsappUrl: res.whatsappUrl || '',
+      });
+      await loadDashboard();
+      if (selectedStudentId) {
+        await loadStudentProfile(selectedStudentId);
+      }
+    } catch (err) {
+      setDataError(err.message || 'Could not mark fee as paid');
+    } finally {
+      setBusyId(null);
+    }
+  };
+
+  const openOlderFeeModal = (preselectedStudentId = '') => {
+    const prevMonth = new Date();
+    prevMonth.setMonth(prevMonth.getMonth() - 1);
+    const prevIso = prevMonth.toISOString().slice(0, 10);
+    const prevLabel = `${prevMonth.toLocaleDateString('en-IN', { month: 'short', year: 'numeric' })} Monthly Fee`;
+    setOlderFeeErr('');
+    setOlderFeeForm({
+      studentUserId: preselectedStudentId ? String(preselectedStudentId) : '',
+      bucket: 'monthly',
+      periodLabel: prevLabel,
+      billingCycleDate: prevIso,
+      amountDue: '1500',
+      status: 'pending',
+      amountPaid: '',
+      paymentMethod: 'Cash',
+      paidAt: prevIso,
+      notes: '',
+    });
+    setOlderFeeModalOpen(true);
+  };
+
+  const handleAddOlderFee = async (e) => {
+    e.preventDefault();
+    setOlderFeeErr('');
+    const amountDue = Number(olderFeeForm.amountDue);
+    if (!olderFeeForm.studentUserId) {
+      setOlderFeeErr('Please select a student.');
+      return;
+    }
+    if (!Number.isFinite(amountDue) || amountDue <= 0) {
+      setOlderFeeErr('Please enter a valid positive fee amount.');
+      return;
+    }
+    if (olderFeeForm.status === 'partial') {
+      const paid = Number(olderFeeForm.amountPaid);
+      if (!Number.isFinite(paid) || paid <= 0 || paid >= amountDue) {
+        setOlderFeeErr('For partial status, amount paid must be greater than 0 and less than total fee.');
+        return;
+      }
+    }
+    setOlderFeeBusy(true);
+    try {
+      await apiFetch('/api/admin/fees/older', {
+        method: 'POST',
+        body: {
+          studentUserId: Number(olderFeeForm.studentUserId),
+          bucket: olderFeeForm.bucket,
+          periodLabel: olderFeeForm.periodLabel.trim(),
+          billingCycleDate: olderFeeForm.billingCycleDate,
+          amountDue,
+          status: olderFeeForm.status,
+          amountPaid: olderFeeForm.status === 'partial' ? Number(olderFeeForm.amountPaid) : undefined,
+          paymentMethod: olderFeeForm.paymentMethod,
+          paidAt: olderFeeForm.status !== 'pending' ? olderFeeForm.paidAt : undefined,
+          notes: olderFeeForm.notes.trim() || undefined,
+        },
+      });
+      setOlderFeeModalOpen(false);
+      setToastMsg({
+        text: `Older fee (${olderFeeForm.periodLabel}) added as ${olderFeeForm.status.toUpperCase()}.`,
+        whatsappUrl: '',
+      });
+      await loadDashboard();
+      if (selectedStudentId) {
+        await loadStudentProfile(selectedStudentId);
+      }
+    } catch (err) {
+      setOlderFeeErr(err.message || 'Could not add older fee');
+    } finally {
+      setOlderFeeBusy(false);
+    }
+  };
+
   const openDirectOfflinePayModal = (preselectedStudentId = '') => {
     const stuId = preselectedStudentId ? String(preselectedStudentId) : '';
     const currentMonth = new Date().toLocaleDateString('en-IN', { month: 'short', year: 'numeric' });
@@ -951,6 +1097,7 @@ export default function AdminDashboard({ initialTab = 'dashboard' }) {
       totalAmount: '2000',
       amountPaid: '2000',
       paymentMethod: 'PhonePe',
+      paidAt: new Date().toISOString().slice(0, 10),
       notes: '',
     });
     setDirectPayModalOpen(true);
@@ -984,6 +1131,7 @@ export default function AdminDashboard({ initialTab = 'dashboard' }) {
           totalAmount: total,
           amountPaid: paid,
           paymentMethod: directPayForm.paymentMethod,
+          paidAt: directPayForm.paidAt || undefined,
           notes: directPayForm.notes || undefined,
         },
       });
@@ -1642,8 +1790,12 @@ export default function AdminDashboard({ initialTab = 'dashboard' }) {
             <div className="adm-kpi-card">
               <div className="adm-kpi-top"><span>Total Branches</span><Icon name="pin" size={18} /></div>
               <div className="adm-kpi-num-row"><strong>{dashboard?.summary?.totalBranches ?? 5}</strong></div>
-              <small className="adm-kpi-foot">
-                {(dashboard?.branches || []).map((b) => `${b.name}: ${b.studentCount}`).join(' · ')}
+              <small className="adm-kpi-foot" style={{ display: 'flex', flexWrap: 'wrap', gap: '2px 8px' }}>
+                {(dashboard?.branches || []).map((b) => (
+                  <span key={b.id || b.name} style={{ whiteSpace: 'nowrap' }}>
+                    {b.name}: {b.studentCount}
+                  </span>
+                ))}
               </small>
             </div>
 
@@ -1911,6 +2063,13 @@ export default function AdminDashboard({ initialTab = 'dashboard' }) {
                       <button
                         type="button"
                         className="adm-btn-gold sm"
+                        onClick={() => openOlderFeeModal()}
+                      >
+                        + Add Older / Past Fee
+                      </button>
+                      <button
+                        type="button"
+                        className="adm-btn-light sm"
                         onClick={() => openDirectOfflinePayModal()}
                       >
                         + Record Offline Payment
@@ -2025,16 +2184,27 @@ export default function AdminDashboard({ initialTab = 'dashboard' }) {
                               </td>
                               <td data-label="Action" className="rra-mob-action-cell">
                                 {(inv.status === 'pending' || inv.status === 'partial') ? (
-                                  <button
-                                    type="button"
-                                    className="adm-btn-gold sm"
-                                    disabled={busyId === inv.id}
-                                    onClick={() => openPaymentModal(inv)}
-                                  >
-                                    {inv.status === 'partial' ? 'Collect Balance' : 'Record Payment'}
-                                  </button>
+                                  <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
+                                    <button
+                                      type="button"
+                                      className="adm-btn-gold sm"
+                                      disabled={busyId === inv.id}
+                                      onClick={() => handleQuickMarkPaid(inv)}
+                                      title="Mark full pending balance as Paid and deduct from Pending Fees"
+                                    >
+                                      {busyId === inv.id ? 'Saving...' : 'Mark Paid ✓'}
+                                    </button>
+                                    <button
+                                      type="button"
+                                      className="adm-btn-light sm"
+                                      disabled={busyId === inv.id}
+                                      onClick={() => openPaymentModal(inv)}
+                                    >
+                                      Partial / Mode
+                                    </button>
+                                  </div>
                                 ) : (
-                                  <span style={{ fontSize: '0.76rem', color: '#15803d', fontWeight: 600 }}>Cleared ✓</span>
+                                  <span style={{ fontSize: '0.76rem', color: '#15803d', fontWeight: 600 }}>Paid ✓</span>
                                 )}
                               </td>
                             </tr>
@@ -2559,31 +2729,125 @@ export default function AdminDashboard({ initialTab = 'dashboard' }) {
 
                 <div className="adm-two-col">
                   <label>
-                    <span>Monthly Fee (₹)</span>
+                    <span>Actual Monthly Fee (₹)</span>
                     <input
                       type="number"
+                      min={0}
                       value={approveForm.custom_monthly_fee}
-                      onChange={(e) => setApproveForm((f) => ({ ...f, custom_monthly_fee: e.target.value }))}
+                      onChange={(e) => {
+                        const val = e.target.value;
+                        setApproveForm((f) => ({
+                          ...f,
+                          custom_monthly_fee: val,
+                          fee_after_concession:
+                            f.fee_after_concession === '' || f.fee_after_concession === f.custom_monthly_fee
+                              ? val
+                              : f.fee_after_concession,
+                        }));
+                      }}
                     />
                   </label>
                   <label>
-                    <span>Sibling / Fee Concession (₹)</span>
+                    <span>Fee After Concession (₹)</span>
                     <input
                       type="number"
-                      value={approveForm.sibling_concession}
-                      onChange={(e) => setApproveForm((f) => ({ ...f, sibling_concession: e.target.value }))}
+                      min={0}
+                      value={approveForm.fee_after_concession}
+                      onChange={(e) => setApproveForm((f) => ({ ...f, fee_after_concession: e.target.value }))}
                     />
                   </label>
                 </div>
 
-                <label className="adm-inline-check">
-                  <input
-                    type="checkbox"
-                    checked={approveForm.initial_advance_paid}
-                    onChange={(e) => setApproveForm((f) => ({ ...f, initial_advance_paid: e.target.checked }))}
-                  />
-                  <span>Log Initial Advance Received now (Blue Ledger Entry + Receipt)</span>
-                </label>
+                <div style={{ borderTop: '1px solid #e2e8f0', paddingTop: 12, marginTop: 4 }}>
+                  <span style={{ fontSize: '0.84rem', fontWeight: 700, color: '#0f172a', display: 'block', marginBottom: 8 }}>
+                    Fees (Advance Payment Required to Approve)
+                  </span>
+                  <div className="adm-two-col">
+                    <label>
+                      <span>Advance Paid? *</span>
+                      <select
+                        value={approveForm.advance_paid}
+                        onChange={(e) => {
+                          const v = e.target.value;
+                          setApproveForm((f) => ({
+                            ...f,
+                            advance_paid: v,
+                            advance_amount: v === 'yes' && !f.advance_amount ? (f.fee_after_concession || f.custom_monthly_fee || '') : f.advance_amount,
+                          }));
+                        }}
+                      >
+                        <option value="no">No</option>
+                        <option value="yes">Yes</option>
+                      </select>
+                    </label>
+                    {approveForm.advance_paid === 'yes' && (
+                      <label>
+                        <span>Advance Amount Paid (₹) *</span>
+                        <input
+                          type="number"
+                          min={1}
+                          placeholder="Enter advance paid"
+                          value={approveForm.advance_amount}
+                          onChange={(e) => setApproveForm((f) => ({ ...f, advance_amount: e.target.value }))}
+                          required
+                        />
+                      </label>
+                    )}
+                  </div>
+
+                  {approveForm.advance_paid === 'yes' && (
+                    <div className="adm-two-col" style={{ marginTop: 8 }}>
+                      <label>
+                        <span>Advance Payment Mode</span>
+                        <select
+                          value={approveForm.payment_method}
+                          onChange={(e) => setApproveForm((f) => ({ ...f, payment_method: e.target.value }))}
+                        >
+                          <option value="Cash">Cash</option>
+                          <option value="PhonePe">PhonePe</option>
+                          <option value="GPay / UPI">GPay / UPI</option>
+                          <option value="Bank Transfer">Bank Transfer</option>
+                        </select>
+                      </label>
+                      <label>
+                        <span>Payment Date</span>
+                        <input
+                          type="date"
+                          value={approveForm.advance_paid_at}
+                          onChange={(e) => setApproveForm((f) => ({ ...f, advance_paid_at: e.target.value }))}
+                        />
+                      </label>
+                    </div>
+                  )}
+
+                  <div className="adm-two-col" style={{ marginTop: 8 }}>
+                    <label>
+                      <span>Any Pendings Before (₹)</span>
+                      <input
+                        type="number"
+                        min={0}
+                        placeholder="0 (if none)"
+                        value={approveForm.previous_pending_amount}
+                        onChange={(e) => setApproveForm((f) => ({ ...f, previous_pending_amount: e.target.value }))}
+                      />
+                    </label>
+                    <label>
+                      <span>Pending Details / Month Note</span>
+                      <input
+                        type="text"
+                        placeholder="e.g. Nov & Dec 2026 balance"
+                        value={approveForm.previous_pending_notes}
+                        onChange={(e) => setApproveForm((f) => ({ ...f, previous_pending_notes: e.target.value }))}
+                      />
+                    </label>
+                  </div>
+                </div>
+              </div>
+            )}
+
+            {reviewUser.role === 'student_parent' && (approveForm.advance_paid !== 'yes' || !(Number(approveForm.advance_amount) > 0)) && (
+              <div className="adm-error-banner" style={{ marginTop: 10 }}>
+                Student can be approved only after selecting <strong>Advance Paid: Yes</strong> and entering the advance amount paid.
               </div>
             )}
 
@@ -2603,8 +2867,26 @@ export default function AdminDashboard({ initialTab = 'dashboard' }) {
               <button
                 type="button"
                 className="adm-btn-gold"
-                disabled={busyId === reviewUser.id}
-                onClick={() => handleStatusChange(reviewUser.id, 'active', reviewUser.role === 'student_parent' ? approveForm : {})}
+                disabled={
+                  busyId === reviewUser.id ||
+                  (reviewUser.role === 'student_parent' && (approveForm.advance_paid !== 'yes' || !(Number(approveForm.advance_amount) > 0)))
+                }
+                onClick={() => {
+                  if (reviewUser.role !== 'student_parent') {
+                    return handleStatusChange(reviewUser.id, 'active', {});
+                  }
+                  const actual = Number(approveForm.custom_monthly_fee || 0);
+                  const after =
+                    approveForm.fee_after_concession !== ''
+                      ? Number(approveForm.fee_after_concession)
+                      : actual;
+                  const concession = actual > 0 ? Math.max(0, actual - after) : 0;
+                  return handleStatusChange(reviewUser.id, 'active', {
+                    ...approveForm,
+                    sibling_concession: String(concession),
+                    initial_advance_paid: approveForm.advance_paid === 'yes',
+                  });
+                }}
               >
                 {busyId === reviewUser.id ? 'Activating...' : 'Confirm & Approve'}
               </button>
@@ -2696,14 +2978,112 @@ export default function AdminDashboard({ initialTab = 'dashboard' }) {
               </div>
 
               <div className="adm-two-col">
-                <label><span>Monthly Fee (₹)</span><input type="number" placeholder="Auto by branch" value={directForm.custom_monthly_fee} onChange={(e) => setDirectForm((f) => ({ ...f, custom_monthly_fee: e.target.value }))} /></label>
-                <label><span>Sibling Concession (₹)</span><input type="number" value={directForm.sibling_concession} onChange={(e) => setDirectForm((f) => ({ ...f, sibling_concession: e.target.value }))} /></label>
+                <label>
+                  <span>Actual Monthly Fee (₹)</span>
+                  <input
+                    type="number"
+                    min={0}
+                    placeholder="Auto by branch"
+                    value={directForm.custom_monthly_fee}
+                    onChange={(e) => {
+                      const val = e.target.value;
+                      setDirectForm((f) => ({
+                        ...f,
+                        custom_monthly_fee: val,
+                        fee_after_concession:
+                          !f.fee_after_concession || f.fee_after_concession === f.custom_monthly_fee
+                            ? val
+                            : f.fee_after_concession,
+                      }));
+                    }}
+                  />
+                </label>
+                <label>
+                  <span>Fee After Concession (₹)</span>
+                  <input
+                    type="number"
+                    min={0}
+                    placeholder="Same as actual fee"
+                    value={directForm.fee_after_concession || ''}
+                    onChange={(e) => setDirectForm((f) => ({ ...f, fee_after_concession: e.target.value }))}
+                  />
+                </label>
               </div>
 
-              <label className="adm-inline-check">
-                <input type="checkbox" checked={directForm.initial_advance_paid} onChange={(e) => setDirectForm((f) => ({ ...f, initial_advance_paid: e.target.checked }))} />
-                <span>Mark Initial Advance Received</span>
-              </label>
+              <div style={{ borderTop: '1px solid #e2e8f0', paddingTop: 12, marginTop: 4 }}>
+                <span style={{ fontSize: '0.84rem', fontWeight: 700, color: '#0f172a', display: 'block', marginBottom: 8 }}>
+                  Fees
+                </span>
+                <div className="adm-two-col">
+                  <label>
+                    <span>Advance Paid?</span>
+                    <select
+                      value={directForm.advance_paid || 'no'}
+                      onChange={(e) => setDirectForm((f) => ({ ...f, advance_paid: e.target.value }))}
+                    >
+                      <option value="no">No</option>
+                      <option value="yes">Yes</option>
+                    </select>
+                  </label>
+                  {directForm.advance_paid === 'yes' && (
+                    <label>
+                      <span>Advance Amount Paid (₹) *</span>
+                      <input
+                        type="number"
+                        min={1}
+                        placeholder="Enter advance paid"
+                        value={directForm.advance_amount || ''}
+                        onChange={(e) => setDirectForm((f) => ({ ...f, advance_amount: e.target.value }))}
+                      />
+                    </label>
+                  )}
+                </div>
+                {directForm.advance_paid === 'yes' && (
+                  <div className="adm-two-col" style={{ marginTop: 8 }}>
+                    <label>
+                      <span>Advance Payment Mode</span>
+                      <select
+                        value={directForm.payment_method || 'Cash'}
+                        onChange={(e) => setDirectForm((f) => ({ ...f, payment_method: e.target.value }))}
+                      >
+                        <option value="Cash">Cash</option>
+                        <option value="PhonePe">PhonePe</option>
+                        <option value="GPay / UPI">GPay / UPI</option>
+                        <option value="Bank Transfer">Bank Transfer</option>
+                      </select>
+                    </label>
+                    <label>
+                      <span>Payment Date</span>
+                      <input
+                        type="date"
+                        value={directForm.advance_paid_at || new Date().toISOString().slice(0, 10)}
+                        onChange={(e) => setDirectForm((f) => ({ ...f, advance_paid_at: e.target.value }))}
+                      />
+                    </label>
+                  </div>
+                )}
+                <div className="adm-two-col" style={{ marginTop: 8 }}>
+                  <label>
+                    <span>Any Pendings Before (₹)</span>
+                    <input
+                      type="number"
+                      min={0}
+                      placeholder="0 (if none)"
+                      value={directForm.previous_pending_amount || ''}
+                      onChange={(e) => setDirectForm((f) => ({ ...f, previous_pending_amount: e.target.value }))}
+                    />
+                  </label>
+                  <label>
+                    <span>Pending Details / Month Note</span>
+                    <input
+                      type="text"
+                      placeholder="e.g. Nov & Dec 2026 balance"
+                      value={directForm.previous_pending_notes || ''}
+                      onChange={(e) => setDirectForm((f) => ({ ...f, previous_pending_notes: e.target.value }))}
+                    />
+                  </label>
+                </div>
+              </div>
 
               {directErr && <div className="adm-error-banner">{directErr}</div>}
 
@@ -2825,14 +3205,24 @@ export default function AdminDashboard({ initialTab = 'dashboard' }) {
                 </label>
               </div>
 
-              <label>
-                <span>Transaction Ref / Notes (Optional)</span>
-                <input
-                  value={paymentModal.notes}
-                  onChange={(e) => setPaymentModal((p) => ({ ...p, notes: e.target.value }))}
-                  placeholder="e.g. PhonePe Txn #12345 or Paid half cash at branch"
-                />
-              </label>
+              <div className="adm-two-col">
+                <label>
+                  <span>Payment Date</span>
+                  <input
+                    type="date"
+                    value={paymentModal.paidAt || new Date().toISOString().slice(0, 10)}
+                    onChange={(e) => setPaymentModal((p) => ({ ...p, paidAt: e.target.value }))}
+                  />
+                </label>
+                <label>
+                  <span>Transaction Ref / Notes (Optional)</span>
+                  <input
+                    value={paymentModal.notes}
+                    onChange={(e) => setPaymentModal((p) => ({ ...p, notes: e.target.value }))}
+                    placeholder="e.g. PhonePe Txn #12345"
+                  />
+                </label>
+              </div>
 
               {paymentErr && <div className="adm-error-banner">{paymentErr}</div>}
 
@@ -2872,6 +3262,139 @@ export default function AdminDashboard({ initialTab = 'dashboard' }) {
               <div className="adm-modal-actions">
                 <button type="button" className="adm-btn-light" onClick={() => setExtraModalOpen(false)}>Cancel</button>
                 <button type="submit" className="adm-btn-gold">Add Invoice</button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
+
+      {/* ADD OLDER / PAST FEE MODAL (For Existing Academy Students) */}
+      {olderFeeModalOpen && (
+        <div className="adm-modal-backdrop" onClick={() => setOlderFeeModalOpen(false)}>
+          <div className="adm-modal" onClick={(e) => e.stopPropagation()}>
+            <div className="adm-modal-head">
+              <h3>Add Older / Past Fee Details</h3>
+              <button type="button" onClick={() => setOlderFeeModalOpen(false)}>×</button>
+            </div>
+            <form className="adm-modal-form" onSubmit={handleAddOlderFee}>
+              <PersonSearchPicker
+                people={dashboard?.students || []}
+                value={olderFeeForm.studentUserId}
+                onChange={(id) => setOlderFeeForm((f) => ({ ...f, studentUserId: id }))}
+                label="Student Search *"
+                ariaLabel="Search students for older fee"
+              />
+
+              <div className="adm-two-col">
+                <label>
+                  <span>Fee Category</span>
+                  <select
+                    value={olderFeeForm.bucket}
+                    onChange={(e) => setOlderFeeForm((f) => ({ ...f, bucket: e.target.value }))}
+                  >
+                    <option value="monthly">Monthly Fee</option>
+                    <option value="uniform">Uniform Fee</option>
+                    <option value="extra">Special / Event / Exam Fee</option>
+                  </select>
+                </label>
+                <label>
+                  <span>Fee Cycle / Due Date *</span>
+                  <input
+                    type="date"
+                    value={olderFeeForm.billingCycleDate}
+                    onChange={(e) => setOlderFeeForm((f) => ({ ...f, billingCycleDate: e.target.value }))}
+                    required
+                  />
+                </label>
+              </div>
+
+              <label>
+                <span>Month / Fee Description *</span>
+                <input
+                  value={olderFeeForm.periodLabel}
+                  onChange={(e) => setOlderFeeForm((f) => ({ ...f, periodLabel: e.target.value }))}
+                  placeholder="e.g. Oct 2026 Monthly Fee"
+                  required
+                />
+              </label>
+
+              <div className="adm-two-col">
+                <label>
+                  <span>Total Fee Amount (₹) *</span>
+                  <input
+                    type="number"
+                    min={1}
+                    value={olderFeeForm.amountDue}
+                    onChange={(e) => setOlderFeeForm((f) => ({ ...f, amountDue: e.target.value }))}
+                    required
+                  />
+                </label>
+                <label>
+                  <span>Payment Status *</span>
+                  <select
+                    value={olderFeeForm.status}
+                    onChange={(e) => setOlderFeeForm((f) => ({ ...f, status: e.target.value }))}
+                  >
+                    <option value="pending">Pending (Due)</option>
+                    <option value="paid">Already Paid</option>
+                    <option value="partial">Partially Paid</option>
+                  </select>
+                </label>
+              </div>
+
+              {olderFeeForm.status !== 'pending' && (
+                <div className="adm-two-col">
+                  {olderFeeForm.status === 'partial' && (
+                    <label>
+                      <span>Amount Already Paid (₹) *</span>
+                      <input
+                        type="number"
+                        min={1}
+                        value={olderFeeForm.amountPaid}
+                        onChange={(e) => setOlderFeeForm((f) => ({ ...f, amountPaid: e.target.value }))}
+                        required
+                      />
+                    </label>
+                  )}
+                  <label>
+                    <span>Payment Mode</span>
+                    <select
+                      value={olderFeeForm.paymentMethod}
+                      onChange={(e) => setOlderFeeForm((f) => ({ ...f, paymentMethod: e.target.value }))}
+                    >
+                      <option value="Cash">Liquid Cash</option>
+                      <option value="PhonePe">PhonePe</option>
+                      <option value="GPay / UPI">GPay / UPI</option>
+                      <option value="Bank Transfer">Bank Transfer</option>
+                    </select>
+                  </label>
+                  <label>
+                    <span>Paid Date</span>
+                    <input
+                      type="date"
+                      value={olderFeeForm.paidAt}
+                      onChange={(e) => setOlderFeeForm((f) => ({ ...f, paidAt: e.target.value }))}
+                    />
+                  </label>
+                </div>
+              )}
+
+              <label>
+                <span>Notes (Optional)</span>
+                <input
+                  value={olderFeeForm.notes}
+                  onChange={(e) => setOlderFeeForm((f) => ({ ...f, notes: e.target.value }))}
+                  placeholder="e.g. Prior academy balance / past receipt #..."
+                />
+              </label>
+
+              {olderFeeErr && <div className="adm-error-banner">{olderFeeErr}</div>}
+
+              <div className="adm-modal-actions">
+                <button type="button" className="adm-btn-light" onClick={() => setOlderFeeModalOpen(false)}>Cancel</button>
+                <button type="submit" className="adm-btn-gold" disabled={olderFeeBusy}>
+                  {olderFeeBusy ? 'Saving...' : 'Save Older Fee'}
+                </button>
               </div>
             </form>
           </div>
@@ -2922,15 +3445,25 @@ export default function AdminDashboard({ initialTab = 'dashboard' }) {
                 </label>
               </div>
 
-              <label>
-                <span>For Month / Description *</span>
-                <input
-                  value={directPayForm.periodLabel}
-                  onChange={(e) => setDirectPayForm((f) => ({ ...f, periodLabel: e.target.value }))}
-                  placeholder="e.g. Dec 2026 Monthly Fee"
-                  required
-                />
-              </label>
+              <div className="adm-two-col">
+                <label>
+                  <span>For Month / Description *</span>
+                  <input
+                    value={directPayForm.periodLabel}
+                    onChange={(e) => setDirectPayForm((f) => ({ ...f, periodLabel: e.target.value }))}
+                    placeholder="e.g. Dec 2026 Monthly Fee"
+                    required
+                  />
+                </label>
+                <label>
+                  <span>Payment Date</span>
+                  <input
+                    type="date"
+                    value={directPayForm.paidAt || new Date().toISOString().slice(0, 10)}
+                    onChange={(e) => setDirectPayForm((f) => ({ ...f, paidAt: e.target.value }))}
+                  />
+                </label>
+              </div>
 
               <div className="adm-two-col">
                 <label>

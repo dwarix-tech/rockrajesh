@@ -50,6 +50,7 @@ export async function createOrUpdateFeePlanAndAdvance(
     concessionNotes = null,
     initialAdvancePaid = false,
     paymentMethod = 'Cash',
+    advancePaidAt = null,
     recordedBy = null,
   }
 ) {
@@ -122,13 +123,24 @@ export async function createOrUpdateFeePlanAndAdvance(
       advanceInvoice = invRes.rows[0];
 
       const receiptNumber = makeReceiptNumber();
-      const payRes = await client.query(
-        `INSERT INTO fee_payments (
-           invoice_id, student_user_id, amount_paid, payment_method, receipt_number, recorded_by, notes
-         ) VALUES ($1, $2, $3, $4, $5, $6, 'Initial admission advance')
-         RETURNING *`,
-        [advanceInvoice.id, studentUserId, advAmount, paymentMethod || 'Cash', receiptNumber, recordedBy]
-      );
+      const cleanPaidAt = advancePaidAt && /^\d{4}-\d{2}-\d{2}$/.test(String(advancePaidAt).trim())
+        ? String(advancePaidAt).trim()
+        : null;
+      const payRes = cleanPaidAt
+        ? await client.query(
+            `INSERT INTO fee_payments (
+               invoice_id, student_user_id, amount_paid, payment_method, receipt_number, paid_at, recorded_by, notes
+             ) VALUES ($1, $2, $3, $4, $5, $6::timestamptz, $7, 'Initial admission advance')
+             RETURNING *`,
+            [advanceInvoice.id, studentUserId, advAmount, paymentMethod || 'Cash', receiptNumber, `${cleanPaidAt}T12:00:00Z`, recordedBy]
+          )
+        : await client.query(
+            `INSERT INTO fee_payments (
+               invoice_id, student_user_id, amount_paid, payment_method, receipt_number, recorded_by, notes
+             ) VALUES ($1, $2, $3, $4, $5, $6, 'Initial admission advance')
+             RETURNING *`,
+            [advanceInvoice.id, studentUserId, advAmount, paymentMethod || 'Cash', receiptNumber, recordedBy]
+          );
       advancePayment = payRes.rows[0];
     }
   }

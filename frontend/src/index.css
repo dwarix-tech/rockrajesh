@@ -7096,12 +7096,58 @@ textarea {
   color: #334155;
 }
 
-.stu-pw-form input {
+.stu-pw-form input,
+.stu-pw-form select,
+.stu-pw-form textarea {
   border: 1px solid #cbd5e1;
   border-radius: 8px;
   padding: 9px 11px;
   font-size: 0.86rem;
   color: #0f172a;
+  background: #fff;
+  width: 100%;
+  box-sizing: border-box;
+}
+
+.profile-photo-edit-row {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  padding: 10px 12px;
+  border: 1px dashed #cbd5e1;
+  border-radius: 10px;
+  background: #f8fafc;
+}
+
+.profile-photo-edit-row img,
+.profile-photo-edit-placeholder {
+  width: 64px;
+  height: 64px;
+  border-radius: 50%;
+  object-fit: cover;
+  flex-shrink: 0;
+  border: 2px solid #e2e8f0;
+}
+
+.profile-photo-edit-placeholder {
+  display: grid;
+  place-items: center;
+  background: #182a54;
+  color: #fff;
+  font-weight: 700;
+  font-size: 1.3rem;
+}
+
+.profile-edit-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+}
+
+@media (max-width: 640px) {
+  .profile-edit-grid {
+    grid-template-columns: 1fr;
+  }
 }
 
 .stu-alert-err {

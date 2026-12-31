@@ -387,6 +387,12 @@ export function createAdminRouter(pool, upload = null, photoService = null) {
             body.joiningDate;
 
           if (hasBillingInput) {
+            const advAmtRaw = body.advance_amount ?? body.advanceAmount;
+            const advAmt =
+              advAmtRaw !== undefined && advAmtRaw !== null && String(advAmtRaw).trim() !== '' && Number(advAmtRaw) > 0
+                ? Number(advAmtRaw)
+                : (body.initial_advance_paid ?? body.initialAdvancePaid ?? false);
+
             billing = await createOrUpdateFeePlanAndAdvance(client, {
               studentUserId: targetId,
               branchId: target.branch_id,
@@ -395,10 +401,29 @@ export function createAdminRouter(pool, upload = null, photoService = null) {
               customMonthlyFee: body.custom_monthly_fee ?? body.customMonthlyFee,
               siblingConcession: body.sibling_concession ?? body.siblingConcession ?? 0,
               concessionNotes: cleanOptionalText(body.concession_notes ?? body.concessionNotes),
-              initialAdvancePaid: body.initial_advance_paid ?? body.initialAdvancePaid ?? false,
+              initialAdvancePaid: advAmt,
               paymentMethod: cleanOptionalText(body.payment_method ?? body.paymentMethod) || 'Cash',
+              advancePaidAt: cleanOptionalDate(body.advance_paid_at ?? body.advancePaidAt),
               recordedBy: req.user.sub,
             });
+          }
+
+          const prevPendingRaw = body.previous_pending_amount ?? body.previousPendingAmount;
+          const prevPendingAmt =
+            prevPendingRaw !== undefined && prevPendingRaw !== null && String(prevPendingRaw).trim() !== ''
+              ? Number(prevPendingRaw)
+              : 0;
+          if (Number.isFinite(prevPendingAmt) && prevPendingAmt > 0) {
+            const prevLabel =
+              cleanOptionalText(body.previous_pending_notes ?? body.previousPendingNotes) ||
+              'Previous Pending Balance';
+            await client.query(
+              `INSERT INTO fee_invoices (
+                 student_user_id, branch_id, billing_cycle_date, period_label,
+                 amount_due, amount_paid, bucket, status, due_date, notes
+               ) VALUES ($1, $2, $3, $4, $5, 0, 'monthly', 'pending', $3, $6)`,
+              [targetId, target.branch_id, joiningDate, prevLabel, prevPendingAmt, prevLabel]
+            );
           }
 
           whatsappUrl = buildWhatsAppLink(

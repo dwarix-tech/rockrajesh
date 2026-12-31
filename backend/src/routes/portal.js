@@ -1,9 +1,21 @@
 import { Router } from 'express';
+import { withTransaction } from '../db/pool.js';
 import { requireAuth, requireRole } from '../middleware/auth.js';
 import { feeReminderMessage, buildWhatsAppLink } from '../services/whatsapp.js';
+import {
+  MOBILE_RE,
+  EMAIL_RE,
+  cleanOptionalText,
+  cleanBloodGroup,
+  cleanOptionalDate,
+  checkDuplicates,
+  serializeUser,
+  mapUniqueError,
+} from '../utils/users.js';
 
-export function createPortalRouter(pool) {
+export function createPortalRouter(pool, upload = null, photoService = null) {
   const router = Router();
+  const optionalPhotoUpload = upload ? upload.single('photo') : (_req, _res, next) => next();
 
   router.use(requireAuth, requireRole('student_parent', 'super_admin'));
 
@@ -357,6 +369,148 @@ export function createPortalRouter(pool) {
         })),
       });
     } catch (err) {
+      return next(err);
+    }
+  });
+
+  // Self-service Student / Parent Profile & Photo Update
+  router.put('/profile', optionalPhotoUpload, async (req, res, next) => {
+    let uploaded = { photoUrl: null, photoPublicId: null };
+    try {
+      const targetUserId =
+        req.user.role === 'super_admin' && req.query?.studentId
+          ? Number(req.query.studentId)
+          : Number(req.user.sub);
+
+      const existingRes = await pool.query(
+        `SELECT u.id, u.academy_id, u.role, u.branch_id, u.full_name, u.mobile_number,
+                u.email, u.photo_url, u.photo_public_id, u.blood_group, u.status, u.created_at,
+                b.name AS branch_name, b.base_code AS branch_code
+         FROM users u
+         LEFT JOIN branches b ON b.id = u.branch_id
+         WHERE u.id = $1
+         LIMIT 1`,
+        [targetUserId]
+      );
+      const current = existingRes.rows[0];
+      if (!current) {
+        return res.status(404).json({ error: 'Student profile not found' });
+      }
+
+      const b = req.body || {};
+      const fullName = String(b.full_name ?? b.fullName ?? current.full_name ?? '').trim();
+      const mobileNumber = String(b.mobile_number ?? b.mobileNumber ?? current.mobile_number ?? '').trim();
+      const emailRaw = b.email !== undefined ? String(b.email ?? '').trim().toLowerCase() : (current.email || '');
+      const email = emailRaw || null;
+      const altMobile = cleanOptionalText(b.alt_mobile ?? b.altMobile);
+
+      const fields = {};
+      if (!fullName || fullName.length < 2) fields.full_name = 'Full name is required';
+      if (!MOBILE_RE.test(mobileNumber)) fields.mobile_number = 'Enter a valid 10-digit Indian mobile number';
+      if (email && !EMAIL_RE.test(email)) fields.email = 'Enter a valid email address';
+      if (altMobile && !MOBILE_RE.test(altMobile)) fields.alt_mobile = 'Alternate mobile must be a valid 10-digit number';
+      if (Object.keys(fields).length > 0) {
+        return res.status(400).json({ error: Object.values(fields)[0], fields });
+      }
+
+      const dupFields = await checkDuplicates(pool, {
+        mobileNumber,
+        email,
+        excludeUserId: targetUserId,
+      });
+      if (Object.keys(dupFields).length > 0) {
+        return res.status(409).json({ error: Object.values(dupFields)[0], fields: dupFields });
+      }
+
+      if (req.file?.buffer && photoService) {
+        uploaded = await photoService.uploadPhoto(req.file.buffer, {
+          role: 'student_parent',
+          branchName: current.branch_name || 'general',
+        });
+      }
+
+      const bloodGroup =
+        b.blood_group !== undefined || b.bloodGroup !== undefined
+          ? cleanBloodGroup(b.blood_group ?? b.bloodGroup)
+          : current.blood_group;
+      const nextPhotoUrl = uploaded.photoUrl || current.photo_url;
+      const nextPhotoPublicId = uploaded.photoPublicId || current.photo_public_id;
+      const oldPublicId = current.photo_public_id;
+
+      const updated = await withTransaction(pool, async (client) => {
+        const uRes = await client.query(
+          `UPDATE users
+           SET full_name = $1, mobile_number = $2, email = $3, blood_group = $4,
+               photo_url = $5, photo_public_id = $6, updated_at = NOW()
+           WHERE id = $7
+           RETURNING id, academy_id, role, branch_id, full_name, mobile_number, email,
+                     photo_url, photo_public_id, blood_group, status, last_login_at, created_at`,
+          [fullName, mobileNumber, email, bloodGroup, nextPhotoUrl, nextPhotoPublicId, targetUserId]
+        );
+        const userRow = uRes.rows[0];
+        userRow.branch_name = current.branch_name;
+        userRow.branch_code = current.branch_code;
+
+        const spExisting = await client.query(
+          `SELECT gender, date_of_birth, guardian_name, guardian_rel, alt_mobile, address, joining_date
+           FROM student_profiles WHERE user_id = $1 LIMIT 1`,
+          [targetUserId]
+        );
+        const spPrev = spExisting.rows[0] || {};
+        const gender = b.gender !== undefined ? cleanOptionalText(b.gender) : spPrev.gender ?? null;
+        const dob =
+          b.date_of_birth !== undefined || b.dateOfBirth !== undefined || b.dob !== undefined
+            ? cleanOptionalDate(b.date_of_birth ?? b.dateOfBirth ?? b.dob)
+            : spPrev.date_of_birth ?? null;
+        const guardianName =
+          b.guardian_name !== undefined || b.guardianName !== undefined
+            ? cleanOptionalText(b.guardian_name ?? b.guardianName)
+            : spPrev.guardian_name ?? null;
+        const guardianRel =
+          b.guardian_rel !== undefined || b.guardianRel !== undefined
+            ? cleanOptionalText(b.guardian_rel ?? b.guardianRel)
+            : spPrev.guardian_rel ?? null;
+        const finalAltMobile =
+          b.alt_mobile !== undefined || b.altMobile !== undefined
+            ? altMobile
+            : spPrev.alt_mobile ?? null;
+        const address = b.address !== undefined ? cleanOptionalText(b.address) : spPrev.address ?? null;
+
+        let profileRow;
+        if (spExisting.rowCount > 0) {
+          const spUpd = await client.query(
+            `UPDATE student_profiles
+             SET student_name = $1, gender = $2, date_of_birth = $3, guardian_name = $4,
+                 guardian_rel = $5, alt_mobile = $6, address = $7
+             WHERE user_id = $8
+             RETURNING student_name, gender, date_of_birth, guardian_name, guardian_rel, alt_mobile, address, joining_date`,
+            [fullName, gender, dob, guardianName, guardianRel, finalAltMobile, address, targetUserId]
+          );
+          profileRow = spUpd.rows[0];
+        } else {
+          const spIns = await client.query(
+            `INSERT INTO student_profiles (user_id, student_name, gender, date_of_birth, guardian_name, guardian_rel, alt_mobile, address)
+             VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
+             RETURNING student_name, gender, date_of_birth, guardian_name, guardian_rel, alt_mobile, address, joining_date`,
+            [targetUserId, fullName, gender, dob, guardianName, guardianRel, finalAltMobile, address]
+          );
+          profileRow = spIns.rows[0];
+        }
+
+        return serializeUser(userRow, profileRow);
+      });
+
+      if (photoService && uploaded.photoPublicId && oldPublicId && uploaded.photoPublicId !== oldPublicId) {
+        await photoService.deletePhoto(oldPublicId).catch(() => {});
+      }
+
+      return res.json({ user: updated });
+    } catch (err) {
+      if (photoService && uploaded.photoPublicId) {
+        await photoService.deletePhoto(uploaded.photoPublicId).catch(() => {});
+      }
+      const uniqueErr = mapUniqueError(err);
+      if (uniqueErr) return res.status(409).json(uniqueErr);
       return next(err);
     }
   });

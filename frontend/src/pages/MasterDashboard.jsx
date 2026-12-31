@@ -6,6 +6,7 @@ import {
   clearSession,
   fetchCurrentUser,
   logoutSession,
+  setStoredUser,
 } from '../api/client.js';
 import { events as siteEvents, site, tickerUpdates } from '../data/siteData.js';
 import { COURSE_OPTIONS } from '../data/specializations.js';
@@ -113,6 +114,18 @@ export default function MasterDashboard() {
 
   const [pwForm, setPwForm] = useState({ currentPassword: '', newPassword: '', confirmPassword: '' });
   const [pwState, setPwState] = useState({ loading: false, error: '', success: '' });
+
+  const [editingProfile, setEditingProfile] = useState(false);
+  const [profileForm, setProfileForm] = useState({
+    fullName: '',
+    mobileNumber: '',
+    email: '',
+    bloodGroup: '',
+    specialization: '',
+  });
+  const [photoFile, setPhotoFile] = useState(null);
+  const [photoPreview, setPhotoPreview] = useState('');
+  const [profileState, setProfileState] = useState({ loading: false, error: '', success: '' });
 
   const loadMasterData = useCallback(async () => {
     setError('');
@@ -499,6 +512,58 @@ export default function MasterDashboard() {
       setPwState({ loading: false, error: '', success: res.message || 'Password updated successfully.' });
     } catch (err) {
       setPwState({ loading: false, error: err.message || 'Could not update password.', success: '' });
+    }
+  };
+
+  const openProfileEdit = () => {
+    const m = data?.master || {};
+    setProfileForm({
+      fullName: m.fullName || '',
+      mobileNumber: m.mobileNumber || '',
+      email: m.email ?? '',
+      bloodGroup: m.bloodGroup ?? '',
+      specialization: m.specialization ?? '',
+    });
+    setPhotoFile(null);
+    setPhotoPreview(m.photoUrl || '');
+    setProfileState({ loading: false, error: '', success: '' });
+    setEditingProfile(true);
+  };
+
+  const handlePhotoChange = (e) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    setPhotoFile(file);
+    setPhotoPreview(URL.createObjectURL(file));
+  };
+
+  const handleProfileSave = async (e) => {
+    e.preventDefault();
+    setProfileState({ loading: true, error: '', success: '' });
+    try {
+      const fd = new FormData();
+      fd.append('full_name', profileForm.fullName.trim());
+      fd.append('mobile_number', profileForm.mobileNumber.trim());
+      fd.append('email', profileForm.email.trim());
+      fd.append('blood_group', profileForm.bloodGroup);
+      fd.append('specialization', profileForm.specialization.trim());
+      if (photoFile) {
+        fd.append('photo', photoFile);
+      }
+
+      const res = await apiFetch('/api/master/profile', {
+        method: 'PUT',
+        body: fd,
+      });
+      if (res.user) {
+        setStoredUser(res.user);
+      }
+      await loadMasterData();
+      setEditingProfile(false);
+      setPhotoFile(null);
+      setProfileState({ loading: false, error: '', success: 'Profile updated successfully.' });
+    } catch (err) {
+      setProfileState({ loading: false, error: err.message || 'Could not update profile.', success: '' });
     }
   };
 
@@ -1244,7 +1309,10 @@ export default function MasterDashboard() {
                 <div className="stu-digital-id">
                   <div className="stu-id-banner">
                     <img src={site.logo} alt="Rock Rajesh Academy" />
-                    <div><strong>ROCK RAJESH ACADEMY</strong><span>Master / Instructor Identity Card</span></div>
+                    <div>
+                      <strong>ROCK RAJESH ACADEMY</strong>
+                      <span>Master / Instructor Identity Card · {site.regNo} · Govt. Recognized</span>
+                    </div>
                   </div>
                   <div className="stu-id-body">
                     {master.photoUrl ? (
@@ -1277,16 +1345,114 @@ export default function MasterDashboard() {
 
               <div className="mst-settings-grid">
                 <div className="mst-card">
-                  <h2 className="mst-right-h">Master Account Details</h2>
-                  <div className="mst-detail-rows">
-                    <div><span>Academy ID</span><strong>{master.academyId}</strong></div>
-                    <div><span>Full Name</span><strong>{master.fullName}</strong></div>
-                    <div><span>Branch</span><strong>{master.branchName || 'Central'}</strong></div>
-                    <div><span>Specialization</span><strong>{master.specialization}</strong></div>
-                    <div><span>Mobile</span><strong>{master.mobileNumber}</strong></div>
-                    <div><span>Blood Group</span><strong>{master.bloodGroup || '—'}</strong></div>
-                    <div><span>Email</span><strong>{master.email || '—'}</strong></div>
+                  <div className="mst-card-head">
+                    <h2 className="mst-right-h" style={{ margin: 0 }}>Master Account Details</h2>
+                    {!editingProfile && (
+                      <button type="button" className="mst-btn-outline sm" onClick={openProfileEdit}>
+                        Edit Profile &amp; Photo
+                      </button>
+                    )}
                   </div>
+
+                  {profileState.success && !editingProfile && (
+                    <div className="mst-ok-banner" style={{ marginBottom: 12 }}>{profileState.success}</div>
+                  )}
+
+                  {editingProfile ? (
+                    <form className="mst-modal-form" onSubmit={handleProfileSave} noValidate>
+                      <div className="profile-photo-edit-row">
+                        {photoPreview ? (
+                          <img src={photoPreview} alt={profileForm.fullName || 'Master'} />
+                        ) : (
+                          <div className="profile-photo-edit-placeholder">
+                            {(profileForm.fullName || master.fullName || 'M')[0].toUpperCase()}
+                          </div>
+                        )}
+                        <div style={{ flex: 1, minWidth: 0 }}>
+                          <label style={{ gap: 6 }}>
+                            <span>Profile Photo (JPG, PNG or WebP, max 3 MB)</span>
+                            <input type="file" accept="image/jpeg,image/png,image/webp" onChange={handlePhotoChange} />
+                          </label>
+                        </div>
+                      </div>
+
+                      <div className="profile-edit-grid">
+                        <label>
+                          <span>Full Name</span>
+                          <input
+                            type="text"
+                            value={profileForm.fullName}
+                            onChange={(e) => setProfileForm((f) => ({ ...f, fullName: e.target.value }))}
+                            required
+                          />
+                        </label>
+                        <label>
+                          <span>Mobile Number</span>
+                          <input
+                            type="tel"
+                            value={profileForm.mobileNumber}
+                            onChange={(e) => setProfileForm((f) => ({ ...f, mobileNumber: e.target.value }))}
+                            required
+                          />
+                        </label>
+                        <label>
+                          <span>Email</span>
+                          <input
+                            type="email"
+                            value={profileForm.email}
+                            onChange={(e) => setProfileForm((f) => ({ ...f, email: e.target.value }))}
+                          />
+                        </label>
+                        <label>
+                          <span>Blood Group</span>
+                          <select
+                            value={profileForm.bloodGroup}
+                            onChange={(e) => setProfileForm((f) => ({ ...f, bloodGroup: e.target.value }))}
+                          >
+                            <option value="">Select Blood Group</option>
+                            {['A+', 'A-', 'B+', 'B-', 'AB+', 'AB-', 'O+', 'O-'].map((bg) => (
+                              <option key={bg} value={bg}>{bg}</option>
+                            ))}
+                          </select>
+                        </label>
+                      </div>
+
+                      <label>
+                        <span>Specialization</span>
+                        <input
+                          type="text"
+                          value={profileForm.specialization}
+                          onChange={(e) => setProfileForm((f) => ({ ...f, specialization: e.target.value }))}
+                          placeholder="e.g., Kuchipudi, Bharatanatyam, Hip-Hop"
+                        />
+                      </label>
+
+                      {profileState.error && <div className="mst-err-banner">{profileState.error}</div>}
+                      <div style={{ display: 'flex', gap: 10, justifyContent: 'flex-end' }}>
+                        <button
+                          type="button"
+                          className="mst-btn-outline"
+                          onClick={() => setEditingProfile(false)}
+                          disabled={profileState.loading}
+                        >
+                          Cancel
+                        </button>
+                        <button type="submit" className="mst-btn-gold" disabled={profileState.loading}>
+                          {profileState.loading ? 'Saving...' : 'Save Profile'}
+                        </button>
+                      </div>
+                    </form>
+                  ) : (
+                    <div className="mst-detail-rows">
+                      <div><span>Academy ID</span><strong>{master.academyId}</strong></div>
+                      <div><span>Full Name</span><strong>{master.fullName}</strong></div>
+                      <div><span>Branch</span><strong>{master.branchName || 'Central'}</strong></div>
+                      <div><span>Specialization</span><strong>{master.specialization || '—'}</strong></div>
+                      <div><span>Mobile</span><strong>{master.mobileNumber}</strong></div>
+                      <div><span>Blood Group</span><strong>{master.bloodGroup || '—'}</strong></div>
+                      <div><span>Email</span><strong>{master.email || '—'}</strong></div>
+                    </div>
+                  )}
                 </div>
 
                 <div className="mst-card">

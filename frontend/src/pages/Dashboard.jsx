@@ -6,6 +6,7 @@ import {
   clearSession,
   fetchCurrentUser,
   logoutSession,
+  setStoredUser,
 } from '../api/client.js';
 import { courseCategories, events as siteEvents, site } from '../data/siteData.js';
 import { usePageTitle } from '../hooks.js';
@@ -58,6 +59,23 @@ export default function Dashboard() {
   const [qrUrl, setQrUrl] = useState('');
   const [pwForm, setPwForm] = useState({ currentPassword: '', newPassword: '', confirmPassword: '' });
   const [pwState, setPwState] = useState({ loading: false, error: '', success: '' });
+
+  const [editingProfile, setEditingProfile] = useState(false);
+  const [profileForm, setProfileForm] = useState({
+    fullName: '',
+    mobileNumber: '',
+    email: '',
+    bloodGroup: '',
+    gender: '',
+    dateOfBirth: '',
+    guardianName: '',
+    guardianRel: '',
+    altMobile: '',
+    address: '',
+  });
+  const [photoFile, setPhotoFile] = useState(null);
+  const [photoPreview, setPhotoPreview] = useState('');
+  const [profileState, setProfileState] = useState({ loading: false, error: '', success: '' });
 
   const loadPortal = useCallback(async () => {
     try {
@@ -140,6 +158,72 @@ export default function Dashboard() {
       setPwState({ loading: false, error: '', success: res.message || 'Password updated successfully.' });
     } catch (err) {
       setPwState({ loading: false, error: err.message || 'Failed to update password.', success: '' });
+    }
+  };
+
+  const openProfileEdit = () => {
+    const stu = portalData?.student || user || {};
+    const prof = user?.profile || {};
+    const rawDob = stu.dateOfBirth || prof.date_of_birth || '';
+    const dobStr = rawDob ? String(rawDob).slice(0, 10) : '';
+    setProfileForm({
+      fullName: stu.fullName || user?.fullName || '',
+      mobileNumber: stu.mobileNumber || user?.mobileNumber || '',
+      email: stu.email ?? user?.email ?? '',
+      bloodGroup: stu.bloodGroup ?? user?.bloodGroup ?? '',
+      gender: stu.gender ?? prof.gender ?? '',
+      dateOfBirth: dobStr,
+      guardianName: stu.guardianName ?? prof.guardian_name ?? '',
+      guardianRel: stu.guardianRel ?? prof.guardian_rel ?? '',
+      altMobile: stu.altMobile ?? prof.alt_mobile ?? '',
+      address: stu.address ?? prof.address ?? '',
+    });
+    setPhotoFile(null);
+    setPhotoPreview(stu.photoUrl || user?.photoUrl || '');
+    setProfileState({ loading: false, error: '', success: '' });
+    setEditingProfile(true);
+  };
+
+  const handlePhotoChange = (e) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    setPhotoFile(file);
+    setPhotoPreview(URL.createObjectURL(file));
+  };
+
+  const handleProfileSave = async (e) => {
+    e.preventDefault();
+    setProfileState({ loading: true, error: '', success: '' });
+    try {
+      const fd = new FormData();
+      fd.append('full_name', profileForm.fullName.trim());
+      fd.append('mobile_number', profileForm.mobileNumber.trim());
+      fd.append('email', profileForm.email.trim());
+      fd.append('blood_group', profileForm.bloodGroup);
+      fd.append('gender', profileForm.gender);
+      fd.append('date_of_birth', profileForm.dateOfBirth);
+      fd.append('guardian_name', profileForm.guardianName.trim());
+      fd.append('guardian_rel', profileForm.guardianRel.trim());
+      fd.append('alt_mobile', profileForm.altMobile.trim());
+      fd.append('address', profileForm.address.trim());
+      if (photoFile) {
+        fd.append('photo', photoFile);
+      }
+
+      const res = await apiFetch('/api/portal/profile', {
+        method: 'PUT',
+        body: fd,
+      });
+      if (res.user) {
+        setUser(res.user);
+        setStoredUser(res.user);
+      }
+      await loadPortal();
+      setEditingProfile(false);
+      setPhotoFile(null);
+      setProfileState({ loading: false, error: '', success: 'Profile updated successfully.' });
+    } catch (err) {
+      setProfileState({ loading: false, error: err.message || 'Failed to update profile.', success: '' });
     }
   };
 
@@ -681,7 +765,10 @@ export default function Dashboard() {
               <div className="stu-digital-id">
                 <div className="stu-id-banner">
                   <img src={site.logo} alt="Rock Rajesh Academy" />
-                  <div><strong>ROCK RAJESH ACADEMY</strong><span>{ROLE_LABELS[user.role] || user.role} Identity Card</span></div>
+                  <div>
+                    <strong>ROCK RAJESH ACADEMY</strong>
+                    <span>{ROLE_LABELS[user.role] || user.role} Identity Card · {site.regNo} · Govt. Recognized</span>
+                  </div>
                 </div>
                 <div className="stu-id-body">
                   {user.photoUrl ? (
@@ -717,18 +804,164 @@ export default function Dashboard() {
           {activeTab === 'settings' && (
             <div className="stu-settings-grid">
               <div className="stu-card">
-                <div className="stu-card-title"><Icon name="user" size={16} /><span>Account &amp; Profile Details</span></div>
-                <div className="stu-detail-rows">
-                  <div><span>Academy ID</span><strong>{user.academyId}</strong></div>
-                  <div><span>Full Name</span><strong>{user.fullName}</strong></div>
-                  <div><span>Mobile Number</span><strong>{user.mobileNumber}</strong></div>
-                  <div><span>Blood Group</span><strong>{student.bloodGroup || user.bloodGroup || '—'}</strong></div>
-                  <div><span>Email</span><strong>{user.email || '—'}</strong></div>
-                  <div><span>Branch</span><strong>{user.branchName || 'Central'}</strong></div>
-                  <div><span>Status</span><strong>{STATUS_LABELS[user.status] || user.status}</strong></div>
-                  <div><span>Joined Date</span><strong>{joinedDate}</strong></div>
-                  <div><span>Enrolled Courses</span><strong>{enrollments.length ? enrollments.map((e) => e.courseName).join(', ') : '—'}</strong></div>
+                <div className="stu-card-title" style={{ justifyContent: 'space-between' }}>
+                  <span style={{ display: 'inline-flex', alignItems: 'center', gap: 8 }}>
+                    <Icon name="user" size={16} /><span>Account &amp; Profile Details</span>
+                  </span>
+                  {!editingProfile && (
+                    <button type="button" className="stu-btn-outline" onClick={openProfileEdit}>
+                      Edit Profile &amp; Photo
+                    </button>
+                  )}
                 </div>
+
+                {profileState.success && !editingProfile && (
+                  <div className="stu-alert-ok" style={{ marginBottom: 12 }}>{profileState.success}</div>
+                )}
+
+                {editingProfile ? (
+                  <form className="stu-pw-form" onSubmit={handleProfileSave} noValidate>
+                    <div className="profile-photo-edit-row">
+                      {photoPreview ? (
+                        <img src={photoPreview} alt={profileForm.fullName || 'Student'} />
+                      ) : (
+                        <div className="profile-photo-edit-placeholder">
+                          {(profileForm.fullName || user.fullName || 'R')[0].toUpperCase()}
+                        </div>
+                      )}
+                      <div style={{ flex: 1, minWidth: 0 }}>
+                        <label style={{ gap: 6 }}>
+                          <span>Profile Photo (JPG, PNG or WebP, max 3 MB)</span>
+                          <input type="file" accept="image/jpeg,image/png,image/webp" onChange={handlePhotoChange} />
+                        </label>
+                      </div>
+                    </div>
+
+                    <div className="profile-edit-grid">
+                      <label>
+                        <span>Full Name</span>
+                        <input
+                          type="text"
+                          value={profileForm.fullName}
+                          onChange={(e) => setProfileForm((f) => ({ ...f, fullName: e.target.value }))}
+                          required
+                        />
+                      </label>
+                      <label>
+                        <span>Mobile Number</span>
+                        <input
+                          type="tel"
+                          value={profileForm.mobileNumber}
+                          onChange={(e) => setProfileForm((f) => ({ ...f, mobileNumber: e.target.value }))}
+                          required
+                        />
+                      </label>
+                      <label>
+                        <span>Email</span>
+                        <input
+                          type="email"
+                          value={profileForm.email}
+                          onChange={(e) => setProfileForm((f) => ({ ...f, email: e.target.value }))}
+                        />
+                      </label>
+                      <label>
+                        <span>Blood Group</span>
+                        <select
+                          value={profileForm.bloodGroup}
+                          onChange={(e) => setProfileForm((f) => ({ ...f, bloodGroup: e.target.value }))}
+                        >
+                          <option value="">Select Blood Group</option>
+                          {['A+', 'A-', 'B+', 'B-', 'AB+', 'AB-', 'O+', 'O-'].map((bg) => (
+                            <option key={bg} value={bg}>{bg}</option>
+                          ))}
+                        </select>
+                      </label>
+                      <label>
+                        <span>Gender</span>
+                        <select
+                          value={profileForm.gender}
+                          onChange={(e) => setProfileForm((f) => ({ ...f, gender: e.target.value }))}
+                        >
+                          <option value="">Select Gender</option>
+                          <option value="Male">Male</option>
+                          <option value="Female">Female</option>
+                          <option value="Other">Other</option>
+                        </select>
+                      </label>
+                      <label>
+                        <span>Date of Birth</span>
+                        <input
+                          type="date"
+                          value={profileForm.dateOfBirth}
+                          onChange={(e) => setProfileForm((f) => ({ ...f, dateOfBirth: e.target.value }))}
+                        />
+                      </label>
+                      <label>
+                        <span>Guardian Name</span>
+                        <input
+                          type="text"
+                          value={profileForm.guardianName}
+                          onChange={(e) => setProfileForm((f) => ({ ...f, guardianName: e.target.value }))}
+                        />
+                      </label>
+                      <label>
+                        <span>Guardian Relation</span>
+                        <input
+                          type="text"
+                          value={profileForm.guardianRel}
+                          onChange={(e) => setProfileForm((f) => ({ ...f, guardianRel: e.target.value }))}
+                        />
+                      </label>
+                      <label>
+                        <span>Alternate Mobile</span>
+                        <input
+                          type="tel"
+                          value={profileForm.altMobile}
+                          onChange={(e) => setProfileForm((f) => ({ ...f, altMobile: e.target.value }))}
+                        />
+                      </label>
+                    </div>
+
+                    <label>
+                      <span>Address</span>
+                      <textarea
+                        rows={2}
+                        value={profileForm.address}
+                        onChange={(e) => setProfileForm((f) => ({ ...f, address: e.target.value }))}
+                      />
+                    </label>
+
+                    {profileState.error && <div className="stu-alert-err">{profileState.error}</div>}
+                    <div style={{ display: 'flex', gap: 10, justifyContent: 'flex-end' }}>
+                      <button
+                        type="button"
+                        className="stu-btn-outline"
+                        onClick={() => setEditingProfile(false)}
+                        disabled={profileState.loading}
+                      >
+                        Cancel
+                      </button>
+                      <button type="submit" className="stu-btn-navy" disabled={profileState.loading}>
+                        {profileState.loading ? 'Saving...' : 'Save Profile'}
+                      </button>
+                    </div>
+                  </form>
+                ) : (
+                  <div className="stu-detail-rows">
+                    <div><span>Academy ID</span><strong>{user.academyId}</strong></div>
+                    <div><span>Full Name</span><strong>{user.fullName}</strong></div>
+                    <div><span>Mobile Number</span><strong>{user.mobileNumber}</strong></div>
+                    <div><span>Blood Group</span><strong>{student.bloodGroup || user.bloodGroup || '—'}</strong></div>
+                    <div><span>Email</span><strong>{user.email || '—'}</strong></div>
+                    <div><span>Gender</span><strong>{student.gender || profile.gender || '—'}</strong></div>
+                    <div><span>Guardian</span><strong>{guardianName ? `${guardianName}${student.guardianRel || profile.guardian_rel ? ` (${student.guardianRel || profile.guardian_rel})` : ''}` : '—'}</strong></div>
+                    <div><span>Address</span><strong>{student.address || profile.address || '—'}</strong></div>
+                    <div><span>Branch</span><strong>{user.branchName || 'Central'}</strong></div>
+                    <div><span>Status</span><strong>{STATUS_LABELS[user.status] || user.status}</strong></div>
+                    <div><span>Joined Date</span><strong>{joinedDate}</strong></div>
+                    <div><span>Enrolled Courses</span><strong>{enrollments.length ? enrollments.map((e) => e.courseName).join(', ') : '—'}</strong></div>
+                  </div>
+                )}
               </div>
 
               <div className="stu-card">

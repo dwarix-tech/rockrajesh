@@ -1338,4 +1338,113 @@ test('Phase 1: migrations, branches seed, concurrency-safe IDs, multi-identifier
   assert.ok(directPayReceipt);
   assert.equal(Number(directPayReceipt.amountPaid), 2000);
   assert.equal(directPayReceipt.paymentMethod, 'PhonePe');
+
+  // Self-service Student profile & photo update
+  const stuFd = new FormData();
+  stuFd.append('full_name', 'Aarav Sharma Updated');
+  stuFd.append('blood_group', 'O+');
+  stuFd.append('address', '42 Temple Street, Bhimadolu');
+  stuFd.append('photo', new Blob([Buffer.from('fake-jpg-student')], { type: 'image/jpeg' }), 'student.jpg');
+  const stuProfileRes = await fetch(`${baseUrl}/api/portal/profile`, {
+    method: 'PUT',
+    headers: { Cookie: studentCookie },
+    body: stuFd,
+  });
+  assert.equal(stuProfileRes.status, 200);
+  const stuProfileBody = await stuProfileRes.json();
+  assert.equal(stuProfileBody.user.fullName, 'Aarav Sharma Updated');
+  assert.equal(stuProfileBody.user.bloodGroup, 'O+');
+  assert.equal(stuProfileBody.user.profile.address, '42 Temple Street, Bhimadolu');
+  assert.ok(stuProfileBody.user.photoUrl.includes('/students/'));
+
+  // Self-service Master profile & photo update
+  const mstFd = new FormData();
+  mstFd.append('full_name', 'Master Meena Updated');
+  mstFd.append('blood_group', 'AB+');
+  mstFd.append('specialization', 'Carnatic Vocal & Classical');
+  mstFd.append('photo', new Blob([Buffer.from('fake-png-master')], { type: 'image/png' }), 'master.png');
+  const mstProfileRes = await fetch(`${baseUrl}/api/master/profile`, {
+    method: 'PUT',
+    headers: { Cookie: musicMasterCookie },
+    body: mstFd,
+  });
+  assert.equal(mstProfileRes.status, 200);
+  const mstProfileBody = await mstProfileRes.json();
+  assert.equal(mstProfileBody.user.fullName, 'Master Meena Updated');
+  assert.equal(mstProfileBody.user.bloodGroup, 'AB+');
+  assert.equal(mstProfileBody.user.profile.specialization, 'Carnatic Vocal & Classical');
+  assert.ok(mstProfileBody.user.photoUrl.includes('/masters/'));
+
+  // Duplicate mobile check on self-service profile update
+  const dupProfileRes = await fetch(`${baseUrl}/api/portal/profile`, {
+    method: 'PUT',
+    headers: { 'Content-Type': 'application/json', Cookie: studentCookie },
+    body: JSON.stringify({
+      full_name: 'Aarav Sharma Updated',
+      mobile_number: mstProfileBody.user.mobileNumber,
+    }),
+  });
+  assert.equal(dupProfileRes.status, 409);
+
+  // Older / historical fee creation (pending -> mark paid -> pending deducted)
+  const olderPendingRes = await fetch(`${baseUrl}/api/admin/fees/older`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', Cookie: adminCookie },
+    body: JSON.stringify({
+      studentUserId: regStuBody.user.id,
+      bucket: 'monthly',
+      periodLabel: 'Oct 2026 Monthly Fee',
+      billingCycleDate: '2026-10-05',
+      amountDue: 1500,
+      status: 'pending',
+    }),
+  });
+  assert.equal(olderPendingRes.status, 201);
+  const olderPendingBody = await olderPendingRes.json();
+  assert.equal(olderPendingBody.invoice.status, 'pending');
+  assert.equal(Number(olderPendingBody.invoice.amount_due), 1500);
+
+  const feesBeforePayRes = await fetch(`${baseUrl}/api/admin/fees`, {
+    headers: { Cookie: adminCookie },
+  });
+  assert.equal(feesBeforePayRes.status, 200);
+  const feesBeforePay = await feesBeforePayRes.json();
+  const pendingBefore = Number(feesBeforePay.summary.pendingTotal);
+  assert.ok(pendingBefore >= 1500);
+
+  const markOlderPaidRes = await fetch(`${baseUrl}/api/admin/fees/${olderPendingBody.invoice.id}/mark-received`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', Cookie: adminCookie },
+    body: JSON.stringify({ amountPaid: 1500, paymentMethod: 'Cash' }),
+  });
+  assert.equal(markOlderPaidRes.status, 200);
+  const markOlderPaidBody = await markOlderPaidRes.json();
+  assert.equal(markOlderPaidBody.invoice.status, 'paid');
+
+  const feesAfterPayRes = await fetch(`${baseUrl}/api/admin/fees`, {
+    headers: { Cookie: adminCookie },
+  });
+  assert.equal(feesAfterPayRes.status, 200);
+  const feesAfterPay = await feesAfterPayRes.json();
+  assert.equal(Number(feesAfterPay.summary.pendingTotal), pendingBefore - 1500);
+
+  // Older fee recorded as already paid with historical paidAt
+  const olderPaidRes = await fetch(`${baseUrl}/api/admin/fees/older`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', Cookie: adminCookie },
+    body: JSON.stringify({
+      studentUserId: regStuBody.user.id,
+      bucket: 'monthly',
+      periodLabel: 'Sep 2026 Monthly Fee',
+      billingCycleDate: '2026-09-05',
+      amountDue: 1500,
+      status: 'paid',
+      paymentMethod: 'PhonePe',
+      paidAt: '2026-09-06',
+    }),
+  });
+  assert.equal(olderPaidRes.status, 201);
+  const olderPaidBody = await olderPaidRes.json();
+  assert.equal(olderPaidBody.invoice.status, 'paid');
+  assert.ok(olderPaidBody.payment?.receipt_number);
 });

@@ -1,7 +1,16 @@
 import { Router } from 'express';
 import { withTransaction } from '../db/pool.js';
 import { requireAuth, requireRole } from '../middleware/auth.js';
-import { cleanOptionalDate, cleanOptionalText } from '../utils/users.js';
+import {
+  MOBILE_RE,
+  EMAIL_RE,
+  cleanOptionalDate,
+  cleanOptionalText,
+  cleanBloodGroup,
+  checkDuplicates,
+  serializeUser,
+  mapUniqueError,
+} from '../utils/users.js';
 import { getScopedBatchRoster, syncBatchWithEnrolledStudents, courseMatchesBatchDiscipline } from '../utils/disciplines.js';
 
 function toIstDateString(date = new Date()) {
@@ -17,8 +26,9 @@ function toIstDateString(date = new Date()) {
   }
 }
 
-export function createMasterRouter(pool) {
+export function createMasterRouter(pool, upload = null, photoService = null) {
   const router = Router();
+  const optionalPhotoUpload = upload ? upload.single('photo') : (_req, _res, next) => next();
 
   router.use(requireAuth, requireRole('master', 'super_admin'));
 
@@ -950,6 +960,126 @@ export function createMasterRouter(pool) {
       );
       return res.status(201).json({ award: ins.rows[0] });
     } catch (err) {
+      return next(err);
+    }
+  });
+
+  // Self-service Master Profile & Photo Update
+  router.put('/profile', optionalPhotoUpload, async (req, res, next) => {
+    let uploaded = { photoUrl: null, photoPublicId: null };
+    try {
+      const masterId = Number(req.user.sub);
+      const existingRes = await pool.query(
+        `SELECT u.id, u.academy_id, u.role, u.branch_id, u.full_name, u.mobile_number,
+                u.email, u.photo_url, u.photo_public_id, u.blood_group, u.status, u.created_at,
+                b.name AS branch_name, b.base_code AS branch_code,
+                mp.specialization, mp.monthly_salary, mp.joining_date
+         FROM users u
+         LEFT JOIN branches b ON b.id = u.branch_id
+         LEFT JOIN master_profiles mp ON mp.user_id = u.id
+         WHERE u.id = $1
+         LIMIT 1`,
+        [masterId]
+      );
+      const current = existingRes.rows[0];
+      if (!current) {
+        return res.status(404).json({ error: 'Master account not found' });
+      }
+
+      const b = req.body || {};
+      const fullName = String(b.full_name ?? b.fullName ?? current.full_name ?? '').trim();
+      const mobileNumber = String(b.mobile_number ?? b.mobileNumber ?? current.mobile_number ?? '').trim();
+      const emailRaw = b.email !== undefined ? String(b.email ?? '').trim().toLowerCase() : (current.email || '');
+      const email = emailRaw || null;
+
+      const fields = {};
+      if (!fullName || fullName.length < 2) fields.full_name = 'Full name is required';
+      if (!MOBILE_RE.test(mobileNumber)) fields.mobile_number = 'Enter a valid 10-digit Indian mobile number';
+      if (email && !EMAIL_RE.test(email)) fields.email = 'Enter a valid email address';
+      if (Object.keys(fields).length > 0) {
+        return res.status(400).json({ error: Object.values(fields)[0], fields });
+      }
+
+      const dupFields = await checkDuplicates(pool, {
+        mobileNumber,
+        email,
+        excludeUserId: masterId,
+      });
+      if (Object.keys(dupFields).length > 0) {
+        return res.status(409).json({ error: Object.values(dupFields)[0], fields: dupFields });
+      }
+
+      if (req.file?.buffer && photoService) {
+        uploaded = await photoService.uploadPhoto(req.file.buffer, {
+          role: 'master',
+          branchName: current.branch_name || 'general',
+        });
+      }
+
+      const bloodGroup =
+        b.blood_group !== undefined || b.bloodGroup !== undefined
+          ? cleanBloodGroup(b.blood_group ?? b.bloodGroup)
+          : current.blood_group;
+      const specialization =
+        b.specialization !== undefined
+          ? cleanOptionalText(b.specialization)
+          : current.specialization ?? null;
+      const nextPhotoUrl = uploaded.photoUrl || current.photo_url;
+      const nextPhotoPublicId = uploaded.photoPublicId || current.photo_public_id;
+      const oldPublicId = current.photo_public_id;
+
+      const updated = await withTransaction(pool, async (client) => {
+        const uRes = await client.query(
+          `UPDATE users
+           SET full_name = $1, mobile_number = $2, email = $3, blood_group = $4,
+               photo_url = $5, photo_public_id = $6, updated_at = NOW()
+           WHERE id = $7
+           RETURNING id, academy_id, role, branch_id, full_name, mobile_number, email,
+                     photo_url, photo_public_id, blood_group, status, last_login_at, created_at`,
+          [fullName, mobileNumber, email, bloodGroup, nextPhotoUrl, nextPhotoPublicId, masterId]
+        );
+        const userRow = uRes.rows[0];
+        userRow.branch_name = current.branch_name;
+        userRow.branch_code = current.branch_code;
+
+        let profileRow;
+        const mpExisting = await client.query(
+          `SELECT user_id FROM master_profiles WHERE user_id = $1 LIMIT 1`,
+          [masterId]
+        );
+        if (mpExisting.rowCount > 0) {
+          const mpUpd = await client.query(
+            `UPDATE master_profiles
+             SET specialization = $1
+             WHERE user_id = $2
+             RETURNING specialization, monthly_salary, joining_date`,
+            [specialization, masterId]
+          );
+          profileRow = mpUpd.rows[0];
+        } else {
+          const mpIns = await client.query(
+            `INSERT INTO master_profiles (user_id, specialization)
+             VALUES ($1, $2)
+             RETURNING specialization, monthly_salary, joining_date`,
+            [masterId, specialization]
+          );
+          profileRow = mpIns.rows[0];
+        }
+
+        return serializeUser(userRow, profileRow);
+      });
+
+      if (photoService && uploaded.photoPublicId && oldPublicId && uploaded.photoPublicId !== oldPublicId) {
+        await photoService.deletePhoto(oldPublicId).catch(() => {});
+      }
+
+      return res.json({ user: updated });
+    } catch (err) {
+      if (photoService && uploaded.photoPublicId) {
+        await photoService.deletePhoto(uploaded.photoPublicId).catch(() => {});
+      }
+      const uniqueErr = mapUniqueError(err);
+      if (uniqueErr) return res.status(409).json(uniqueErr);
       return next(err);
     }
   });

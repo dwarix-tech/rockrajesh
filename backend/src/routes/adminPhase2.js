@@ -577,8 +577,12 @@ export function createAdminPhase2Router(pool, upload = null, photoService = null
           joiningDate,
         });
 
+        const advAmtRaw = body.advance_amount ?? body.advanceAmount;
         const initialAdvanceRaw = body.initial_advance_paid ?? body.initialAdvancePaid;
-        const initialAdvancePaid = initialAdvanceRaw === true || initialAdvanceRaw === 'true' || initialAdvanceRaw === '1';
+        const initialAdvancePaid =
+          advAmtRaw !== undefined && advAmtRaw !== null && String(advAmtRaw).trim() !== '' && Number(advAmtRaw) > 0
+            ? Number(advAmtRaw)
+            : initialAdvanceRaw === true || initialAdvanceRaw === 'true' || initialAdvanceRaw === '1';
 
         const billing = await createOrUpdateFeePlanAndAdvance(client, {
           studentUserId: userRow.id,
@@ -590,8 +594,27 @@ export function createAdminPhase2Router(pool, upload = null, photoService = null
           concessionNotes: cleanOptionalText(body.concession_notes ?? body.concessionNotes),
           initialAdvancePaid,
           paymentMethod: cleanOptionalText(body.payment_method ?? body.paymentMethod) || 'Cash',
+          advancePaidAt: cleanOptionalDate(body.advance_paid_at ?? body.advancePaidAt),
           recordedBy: req.user.sub,
         });
+
+        const prevPendingRaw = body.previous_pending_amount ?? body.previousPendingAmount;
+        const prevPendingAmt =
+          prevPendingRaw !== undefined && prevPendingRaw !== null && String(prevPendingRaw).trim() !== ''
+            ? Number(prevPendingRaw)
+            : 0;
+        if (Number.isFinite(prevPendingAmt) && prevPendingAmt > 0) {
+          const prevLabel =
+            cleanOptionalText(body.previous_pending_notes ?? body.previousPendingNotes) ||
+            'Previous Pending Balance';
+          await client.query(
+            `INSERT INTO fee_invoices (
+               student_user_id, branch_id, billing_cycle_date, period_label,
+               amount_due, amount_paid, bucket, status, due_date, notes
+             ) VALUES ($1, $2, $3, $4, $5, 0, 'monthly', 'pending', $3, $6)`,
+            [userRow.id, branch.id, joiningDate, prevLabel, prevPendingAmt, prevLabel]
+          );
+        }
 
         return {
           user: serializeUser(userRow),
@@ -1403,6 +1426,90 @@ export function createAdminPhase2Router(pool, upload = null, photoService = null
     }
   });
 
+  // Add older / historical fee record (Paid, Partial, or Pending) for existing academy students
+  router.post('/fees/older', ...guard, async (req, res, next) => {
+    try {
+      const body = req.body || {};
+      const studentUserId = Number(body.studentUserId ?? body.student_user_id);
+      const bucket = ['monthly', 'uniform', 'extra'].includes(body.bucket) ? body.bucket : 'monthly';
+      const cycleDate =
+        cleanOptionalDate(body.billingCycleDate ?? body.billing_cycle_date) || toIsoDate(new Date());
+      const periodLabel =
+        cleanOptionalText(body.periodLabel ?? body.period_label) ||
+        `${formatPeriodLabel(cycleDate)} ${bucket === 'monthly' ? 'Monthly Fee' : bucket === 'uniform' ? 'Uniform Fee' : 'Extra Fee'}`;
+      const amountDue = Number(body.amountDue ?? body.amount_due ?? body.amount);
+      const requestedStatus = ['pending', 'paid', 'partial'].includes(body.status) ? body.status : 'pending';
+      const notes = cleanOptionalText(body.notes);
+
+      if (!Number.isInteger(studentUserId) || studentUserId <= 0 || !Number.isFinite(amountDue) || amountDue <= 0) {
+        return res.status(400).json({ error: 'Valid student and positive fee amount are required' });
+      }
+
+      let amountPaid = 0;
+      if (requestedStatus === 'paid') {
+        amountPaid = amountDue;
+      } else if (requestedStatus === 'partial') {
+        const rawPaid = Number(body.amountPaid ?? body.amount_paid);
+        if (!Number.isFinite(rawPaid) || rawPaid <= 0 || rawPaid >= amountDue) {
+          return res.status(400).json({ error: 'For partial status, amount paid must be greater than 0 and less than total fee' });
+        }
+        amountPaid = rawPaid;
+      }
+
+      const stuRes = await pool.query(
+        `SELECT id, branch_id FROM users WHERE id = $1 AND role = 'student_parent' LIMIT 1`,
+        [studentUserId]
+      );
+      const stu = stuRes.rows[0];
+      if (!stu) return res.status(404).json({ error: 'Student not found' });
+      if (req.user.role === 'branch_admin' && Number(stu.branch_id) !== Number(req.user.branchId)) {
+        return res.status(403).json({ error: 'Cannot add fees for another branch' });
+      }
+
+      const paymentMethod = cleanOptionalText(body.paymentMethod ?? body.payment_method) || 'Cash';
+      const paidAtDate = cleanOptionalDate(body.paidAt ?? body.paid_at);
+
+      const out = await withTransaction(pool, async (client) => {
+        const invIns = await client.query(
+          `INSERT INTO fee_invoices (
+             student_user_id, branch_id, billing_cycle_date, period_label,
+             amount_due, amount_paid, bucket, status, due_date, notes
+           ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $3, $9)
+           RETURNING *`,
+          [studentUserId, stu.branch_id, cycleDate, periodLabel, amountDue, amountPaid, bucket, requestedStatus, notes]
+        );
+        const invoice = invIns.rows[0];
+
+        let payment = null;
+        if (amountPaid > 0) {
+          const receiptNumber = makeReceiptNumber();
+          const payIns = paidAtDate
+            ? await client.query(
+                `INSERT INTO fee_payments (
+                   invoice_id, student_user_id, amount_paid, payment_method, receipt_number, paid_at, recorded_by, notes
+                 ) VALUES ($1, $2, $3, $4, $5, $6::timestamptz, $7, $8)
+                 RETURNING *`,
+                [invoice.id, studentUserId, amountPaid, paymentMethod, receiptNumber, `${paidAtDate}T12:00:00Z`, req.user.sub, notes]
+              )
+            : await client.query(
+                `INSERT INTO fee_payments (
+                   invoice_id, student_user_id, amount_paid, payment_method, receipt_number, recorded_by, notes
+                 ) VALUES ($1, $2, $3, $4, $5, $6, $7)
+                 RETURNING *`,
+                [invoice.id, studentUserId, amountPaid, paymentMethod, receiptNumber, req.user.sub, notes]
+              );
+          payment = payIns.rows[0];
+        }
+
+        return { invoice, payment };
+      });
+
+      return res.status(201).json(out);
+    } catch (err) {
+      return next(err);
+    }
+  });
+
   // One-step direct offline fee recording (Cash / PhonePe / UPI — Full, Advance, or Half/Partial)
   router.post('/fees/record-offline', ...guard, async (req, res, next) => {
     try {
@@ -1418,6 +1525,7 @@ export function createAdminPhase2Router(pool, upload = null, photoService = null
           ? Number(rawTotal)
           : amountPaid;
       const paymentMethod = cleanOptionalText(body.paymentMethod ?? body.payment_method) || 'Cash';
+      const paidAtDate = cleanOptionalDate(body.paidAt ?? body.paid_at);
       const notes = cleanOptionalText(body.notes);
       const cycleDate = cleanOptionalDate(body.billingCycleDate ?? body.billing_cycle_date) || toIsoDate(new Date());
       const periodLabel =
@@ -1460,13 +1568,21 @@ export function createAdminPhase2Router(pool, upload = null, photoService = null
         );
         const invoice = invIns.rows[0];
         const receiptNumber = makeReceiptNumber();
-        const payIns = await client.query(
-          `INSERT INTO fee_payments (
-             invoice_id, student_user_id, amount_paid, payment_method, receipt_number, recorded_by, notes
-           ) VALUES ($1, $2, $3, $4, $5, $6, $7)
-           RETURNING *`,
-          [invoice.id, studentUserId, amountPaid, paymentMethod, receiptNumber, req.user.sub, notes]
-        );
+        const payIns = paidAtDate
+          ? await client.query(
+              `INSERT INTO fee_payments (
+                 invoice_id, student_user_id, amount_paid, payment_method, receipt_number, paid_at, recorded_by, notes
+               ) VALUES ($1, $2, $3, $4, $5, $6::timestamptz, $7, $8)
+               RETURNING *`,
+              [invoice.id, studentUserId, amountPaid, paymentMethod, receiptNumber, `${paidAtDate}T12:00:00Z`, req.user.sub, notes]
+            )
+          : await client.query(
+              `INSERT INTO fee_payments (
+                 invoice_id, student_user_id, amount_paid, payment_method, receipt_number, recorded_by, notes
+               ) VALUES ($1, $2, $3, $4, $5, $6, $7)
+               RETURNING *`,
+              [invoice.id, studentUserId, amountPaid, paymentMethod, receiptNumber, req.user.sub, notes]
+            );
         return { invoice, payment: payIns.rows[0] };
       });
 
@@ -1496,6 +1612,7 @@ export function createAdminPhase2Router(pool, upload = null, photoService = null
       }
 
       const method = cleanOptionalText(req.body?.paymentMethod ?? req.body?.payment_method) || 'Cash';
+      const paidAtDate = cleanOptionalDate(req.body?.paidAt ?? req.body?.paid_at);
       const notes = cleanOptionalText(req.body?.notes);
 
       const invRes = await pool.query(
@@ -1536,13 +1653,21 @@ export function createAdminPhase2Router(pool, upload = null, photoService = null
           [nextPaidTotal, nextStatus, invoiceId]
         );
         const receiptNumber = makeReceiptNumber();
-        const payRes = await client.query(
-          `INSERT INTO fee_payments (
-             invoice_id, student_user_id, amount_paid, payment_method, receipt_number, recorded_by, notes
-           ) VALUES ($1, $2, $3, $4, $5, $6, $7)
-           RETURNING *`,
-          [invoiceId, inv.student_user_id, paidAmount, method, receiptNumber, req.user.sub, notes]
-        );
+        const payRes = paidAtDate
+          ? await client.query(
+              `INSERT INTO fee_payments (
+                 invoice_id, student_user_id, amount_paid, payment_method, receipt_number, paid_at, recorded_by, notes
+               ) VALUES ($1, $2, $3, $4, $5, $6::timestamptz, $7, $8)
+               RETURNING *`,
+              [invoiceId, inv.student_user_id, paidAmount, method, receiptNumber, `${paidAtDate}T12:00:00Z`, req.user.sub, notes]
+            )
+          : await client.query(
+              `INSERT INTO fee_payments (
+                 invoice_id, student_user_id, amount_paid, payment_method, receipt_number, recorded_by, notes
+               ) VALUES ($1, $2, $3, $4, $5, $6, $7)
+               RETURNING *`,
+              [invoiceId, inv.student_user_id, paidAmount, method, receiptNumber, req.user.sub, notes]
+            );
         return { invoice: updInv.rows[0], payment: payRes.rows[0] };
       });
 
