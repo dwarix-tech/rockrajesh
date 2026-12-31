@@ -999,35 +999,6 @@ export default function AdminDashboard({ initialTab = 'dashboard' }) {
     }
   };
 
-  const handleQuickMarkPaid = async (inv) => {
-    const balanceDue = Math.max(0, Number(inv.amountDue || 0) - Number(inv.amountPaid || 0));
-    if (balanceDue <= 0) return;
-    setBusyId(inv.id);
-    setDataError('');
-    try {
-      const res = await apiFetch(`/api/admin/fees/${inv.id}/mark-received`, {
-        method: 'POST',
-        body: {
-          amountPaid: balanceDue,
-          paymentMethod: 'Cash',
-          notes: 'Marked paid from Fee Ledger',
-        },
-      });
-      setToastMsg({
-        text: `Marked Paid · ₹${balanceDue.toLocaleString('en-IN')} cleared for ${inv.fullName} (${inv.periodLabel}) · Receipt ${res.payment?.receipt_number}`,
-        whatsappUrl: res.whatsappUrl || '',
-      });
-      await loadDashboard();
-      if (selectedStudentId) {
-        await loadStudentProfile(selectedStudentId);
-      }
-    } catch (err) {
-      setDataError(err.message || 'Could not mark fee as paid');
-    } finally {
-      setBusyId(null);
-    }
-  };
-
   const openOlderFeeModal = (preselectedStudentId = '') => {
     const prevMonth = new Date();
     prevMonth.setMonth(prevMonth.getMonth() - 1);
@@ -2285,8 +2256,8 @@ export default function AdminDashboard({ initialTab = 'dashboard' }) {
                                       type="button"
                                       className="adm-btn-gold sm"
                                       disabled={busyId === inv.id}
-                                      onClick={() => handleQuickMarkPaid(inv)}
-                                      title="Mark full pending balance as Paid and deduct from Pending Fees"
+                                      onClick={() => openPaymentModal(inv)}
+                                      title="Record full payment with mode, date, and notes"
                                     >
                                       {busyId === inv.id ? 'Saving...' : 'Mark Paid ✓'}
                                     </button>
