@@ -1690,6 +1690,121 @@ export function createAdminPhase2Router(pool, upload = null, photoService = null
     }
   });
 
+  // Deduct a partial payment across a student's pending/partial invoices (oldest due first)
+  router.post('/fees/deduct-partial', ...guard, async (req, res, next) => {
+    try {
+      const body = req.body || {};
+      const studentUserId = Number(body.studentUserId ?? body.student_user_id);
+      const amountPaid = Number(body.amountPaid ?? body.amount_paid);
+      const paymentMethod = cleanOptionalText(body.paymentMethod ?? body.payment_method) || 'Cash';
+      const paidAtDate = cleanOptionalDate(body.paidAt ?? body.paid_at);
+      const notes = cleanOptionalText(body.notes) || 'Partial payment deducted from total pending';
+
+      if (!Number.isInteger(studentUserId) || studentUserId <= 0 || !Number.isFinite(amountPaid) || amountPaid <= 0) {
+        return res.status(400).json({ error: 'Valid student and positive partial payment amount are required' });
+      }
+
+      const stuRes = await pool.query(
+        `SELECT id, branch_id, academy_id, full_name, mobile_number
+         FROM users WHERE id = $1 AND role = 'student_parent' LIMIT 1`,
+        [studentUserId]
+      );
+      const stu = stuRes.rows[0];
+      if (!stu) return res.status(404).json({ error: 'Student not found' });
+      if (req.user.role === 'branch_admin' && Number(stu.branch_id) !== Number(req.user.branchId)) {
+        return res.status(403).json({ error: 'Cannot collect fees for another branch' });
+      }
+
+      const invRes = await pool.query(
+        `SELECT * FROM fee_invoices
+         WHERE student_user_id = $1 AND status IN ('pending', 'partial')
+         ORDER BY billing_cycle_date ASC, id ASC`,
+        [studentUserId]
+      );
+      const pendingInvoices = invRes.rows;
+      const totalPending = pendingInvoices.reduce(
+        (sum, inv) => sum + Math.max(0, Number(inv.amount_due) - Number(inv.amount_paid || 0)),
+        0
+      );
+
+      if (totalPending <= 0) {
+        return res.status(400).json({ error: 'No pending fees found for this student' });
+      }
+      if (amountPaid > totalPending) {
+        return res.status(400).json({ error: `Amount cannot exceed total pending balance (₹${totalPending})` });
+      }
+
+      const out = await withTransaction(pool, async (client) => {
+        let remainingToApply = amountPaid;
+        const updatedInvoices = [];
+        const payments = [];
+
+        for (const inv of pendingInvoices) {
+          if (remainingToApply <= 0) break;
+          const invDue = Math.max(0, Number(inv.amount_due) - Number(inv.amount_paid || 0));
+          if (invDue <= 0) continue;
+
+          const applyAmt = Math.min(remainingToApply, invDue);
+          const nextPaidTotal = Number(inv.amount_paid || 0) + applyAmt;
+          const nextStatus = nextPaidTotal >= Number(inv.amount_due) ? 'paid' : 'partial';
+
+          const updInv = await client.query(
+            `UPDATE fee_invoices
+             SET amount_paid = $1, status = $2, updated_at = NOW()
+             WHERE id = $3
+             RETURNING *`,
+            [nextPaidTotal, nextStatus, inv.id]
+          );
+          updatedInvoices.push(updInv.rows[0]);
+
+          const receiptNumber = makeReceiptNumber();
+          const payRes = paidAtDate
+            ? await client.query(
+                `INSERT INTO fee_payments (
+                   invoice_id, student_user_id, amount_paid, payment_method, receipt_number, paid_at, recorded_by, notes
+                 ) VALUES ($1, $2, $3, $4, $5, $6::timestamptz, $7, $8)
+                 RETURNING *`,
+                [inv.id, studentUserId, applyAmt, paymentMethod, receiptNumber, `${paidAtDate}T12:00:00Z`, req.user.sub, notes]
+              )
+            : await client.query(
+                `INSERT INTO fee_payments (
+                   invoice_id, student_user_id, amount_paid, payment_method, receipt_number, recorded_by, notes
+                 ) VALUES ($1, $2, $3, $4, $5, $6, $7)
+                 RETURNING *`,
+                [inv.id, studentUserId, applyAmt, paymentMethod, receiptNumber, req.user.sub, notes]
+              );
+          payments.push(payRes.rows[0]);
+          remainingToApply -= applyAmt;
+        }
+
+        return { updatedInvoices, payments };
+      });
+
+      const remainingTotalPending = Math.max(0, totalPending - amountPaid);
+      const firstReceipt = out.payments[0]?.receipt_number || '';
+      const whatsappUrl = buildWhatsAppLink(
+        stu.mobile_number,
+        paymentReceiptMessage({
+          fullName: stu.full_name,
+          academyId: stu.academy_id,
+          periodLabel: out.updatedInvoices.map((i) => i.period_label).join(', '),
+          amountPaid,
+          receiptNumber: firstReceipt,
+          remainingBalance: remainingTotalPending,
+        })
+      );
+
+      return res.json({
+        totalDeducted: amountPaid,
+        remainingTotalPending,
+        ...out,
+        whatsappUrl,
+      });
+    } catch (err) {
+      return next(err);
+    }
+  });
+
   // ── MODULE 3: Batches CRUD, Student Assignment & Admin Attendance View ──
   router.get('/batches', ...guard, async (req, res, next) => {
     try {

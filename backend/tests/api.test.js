@@ -1447,4 +1447,36 @@ test('Phase 1: migrations, branches seed, concurrency-safe IDs, multi-identifier
   const olderPaidBody = await olderPaidRes.json();
   assert.equal(olderPaidBody.invoice.status, 'paid');
   assert.ok(olderPaidBody.payment?.receipt_number);
+
+  // Deduct partial payment from total pending balance (FIFO across pending invoices)
+  const partialInvRes = await fetch(`${baseUrl}/api/admin/fees/older`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', Cookie: adminCookie },
+    body: JSON.stringify({
+      studentUserId: regStuBody.user.id,
+      bucket: 'monthly',
+      periodLabel: 'Nov 2026 Monthly Fee',
+      billingCycleDate: '2026-11-05',
+      amountDue: 1500,
+      status: 'pending',
+    }),
+  });
+  assert.equal(partialInvRes.status, 201);
+
+  const deductRes = await fetch(`${baseUrl}/api/admin/fees/deduct-partial`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', Cookie: adminCookie },
+    body: JSON.stringify({
+      studentUserId: regStuBody.user.id,
+      amountPaid: 600,
+      paymentMethod: 'PhonePe',
+      paidAt: '2026-11-10',
+      notes: 'Partial fee paid by parent',
+    }),
+  });
+  assert.equal(deductRes.status, 200);
+  const deductBody = await deductRes.json();
+  assert.equal(deductBody.totalDeducted, 600);
+  assert.ok(deductBody.payments.length >= 1);
+  assert.equal(deductBody.updatedInvoices[0].status, 'partial');
 });

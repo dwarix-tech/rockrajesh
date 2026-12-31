@@ -281,6 +281,16 @@ export default function AdminDashboard({ initialTab = 'dashboard' }) {
     paidAt: new Date().toISOString().slice(0, 10),
     notes: '',
   });
+  const [partialModalOpen, setPartialModalOpen] = useState(false);
+  const [partialBusy, setPartialBusy] = useState(false);
+  const [partialErr, setPartialErr] = useState('');
+  const [partialForm, setPartialForm] = useState({
+    studentUserId: '',
+    amountPaid: '',
+    paymentMethod: 'Cash',
+    paidAt: new Date().toISOString().slice(0, 10),
+    notes: '',
+  });
 
   // Module 3: Batches & Attendance
   const [batches, setBatches] = useState([]);
@@ -1086,6 +1096,79 @@ export default function AdminDashboard({ initialTab = 'dashboard' }) {
     }
   };
 
+  const getStudentTotalPending = (studentId) => {
+    if (!studentId) return 0;
+    const invoices = feeData?.invoices || [];
+    return invoices
+      .filter(
+        (inv) =>
+          Number(inv.studentUserId ?? inv.student_user_id) === Number(studentId) &&
+          (inv.status === 'pending' || inv.status === 'partial')
+      )
+      .reduce((sum, inv) => sum + Math.max(0, Number(inv.amountDue || 0) - Number(inv.amountPaid || 0)), 0);
+  };
+
+  const openPartialDeductModal = (preselectedStudentId = '') => {
+    setPartialErr('');
+    setPartialForm({
+      studentUserId: preselectedStudentId ? String(preselectedStudentId) : '',
+      amountPaid: '',
+      paymentMethod: 'Cash',
+      paidAt: new Date().toISOString().slice(0, 10),
+      notes: '',
+    });
+    setPartialModalOpen(true);
+  };
+
+  const handleSubmitDeductPartial = async (e) => {
+    e.preventDefault();
+    setPartialErr('');
+    const amt = Number(partialForm.amountPaid);
+    if (!partialForm.studentUserId) {
+      setPartialErr('Please select a student.');
+      return;
+    }
+    const totalDue = getStudentTotalPending(partialForm.studentUserId);
+    if (totalDue <= 0) {
+      setPartialErr('This student has no pending fees to deduct from.');
+      return;
+    }
+    if (!Number.isFinite(amt) || amt <= 0) {
+      setPartialErr('Enter a valid positive partial amount.');
+      return;
+    }
+    if (amt > totalDue) {
+      setPartialErr(`Amount cannot exceed total pending balance (₹${totalDue.toLocaleString('en-IN')}).`);
+      return;
+    }
+    setPartialBusy(true);
+    try {
+      const res = await apiFetch('/api/admin/fees/deduct-partial', {
+        method: 'POST',
+        body: {
+          studentUserId: Number(partialForm.studentUserId),
+          amountPaid: amt,
+          paymentMethod: partialForm.paymentMethod,
+          paidAt: partialForm.paidAt || undefined,
+          notes: partialForm.notes.trim() || undefined,
+        },
+      });
+      setPartialModalOpen(false);
+      setToastMsg({
+        text: `Deducted ₹${amt.toLocaleString('en-IN')} from pending fees · Remaining Pending: ₹${Number(res.remainingTotalPending || 0).toLocaleString('en-IN')}`,
+        whatsappUrl: res.whatsappUrl || '',
+      });
+      await loadDashboard();
+      if (selectedStudentId) {
+        await loadStudentProfile(selectedStudentId);
+      }
+    } catch (err) {
+      setPartialErr(err.message || 'Could not deduct partial payment');
+    } finally {
+      setPartialBusy(false);
+    }
+  };
+
   const openDirectOfflinePayModal = (preselectedStudentId = '') => {
     const stuId = preselectedStudentId ? String(preselectedStudentId) : '';
     const currentMonth = new Date().toLocaleDateString('en-IN', { month: 'short', year: 'numeric' });
@@ -1706,6 +1789,7 @@ export default function AdminDashboard({ initialTab = 'dashboard' }) {
                 setDirectModalOpen(true);
               }}
               onMarkReceived={openPaymentModal}
+              onDeductPartial={(id) => openPartialDeductModal(id)}
               onBranchSelect={(branchId) => {
                 setSelectedBranchId(branchId);
               }}
@@ -2063,6 +2147,13 @@ export default function AdminDashboard({ initialTab = 'dashboard' }) {
                       <button
                         type="button"
                         className="adm-btn-gold sm"
+                        onClick={() => openPartialDeductModal()}
+                      >
+                        - Deduct Partial Fee
+                      </button>
+                      <button
+                        type="button"
+                        className="adm-btn-light sm"
                         onClick={() => openOlderFeeModal()}
                       >
                         + Add Older / Past Fee
@@ -2200,7 +2291,7 @@ export default function AdminDashboard({ initialTab = 'dashboard' }) {
                                       disabled={busyId === inv.id}
                                       onClick={() => openPaymentModal(inv)}
                                     >
-                                      Partial / Mode
+                                      Pay Partial
                                     </button>
                                   </div>
                                 ) : (
@@ -3262,6 +3353,89 @@ export default function AdminDashboard({ initialTab = 'dashboard' }) {
               <div className="adm-modal-actions">
                 <button type="button" className="adm-btn-light" onClick={() => setExtraModalOpen(false)}>Cancel</button>
                 <button type="submit" className="adm-btn-gold">Add Invoice</button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
+
+      {/* DEDUCT PARTIAL PAYMENT FROM TOTAL PENDING MODAL */}
+      {partialModalOpen && (
+        <div className="adm-modal-backdrop" onClick={() => setPartialModalOpen(false)}>
+          <div className="adm-modal" onClick={(e) => e.stopPropagation()}>
+            <div className="adm-modal-head">
+              <h3>Deduct Partial Payment from Pending</h3>
+              <button type="button" onClick={() => setPartialModalOpen(false)}>×</button>
+            </div>
+            <form className="adm-modal-form" onSubmit={handleSubmitDeductPartial}>
+              <PersonSearchPicker
+                people={dashboard?.students || []}
+                value={partialForm.studentUserId}
+                onChange={(id) => setPartialForm((f) => ({ ...f, studentUserId: id }))}
+                label="Student Search *"
+                ariaLabel="Search students for partial payment"
+              />
+
+              {partialForm.studentUserId && (
+                <div className="adm-pay-summary">
+                  <span>Total Pending Balance:</span>
+                  <strong>₹{getStudentTotalPending(partialForm.studentUserId).toLocaleString('en-IN')}</strong>
+                </div>
+              )}
+
+              <div className="adm-two-col">
+                <label>
+                  <span>Partial Amount Paid (₹) *</span>
+                  <input
+                    type="number"
+                    min={1}
+                    max={partialForm.studentUserId ? Math.max(1, getStudentTotalPending(partialForm.studentUserId)) : undefined}
+                    value={partialForm.amountPaid}
+                    onChange={(e) => setPartialForm((f) => ({ ...f, amountPaid: e.target.value }))}
+                    placeholder="e.g. 500"
+                    required
+                  />
+                </label>
+                <label>
+                  <span>Payment Mode *</span>
+                  <select
+                    value={partialForm.paymentMethod}
+                    onChange={(e) => setPartialForm((f) => ({ ...f, paymentMethod: e.target.value }))}
+                  >
+                    <option value="Cash">Liquid Cash</option>
+                    <option value="PhonePe">PhonePe</option>
+                    <option value="GPay / UPI">GPay / UPI</option>
+                    <option value="Bank Transfer">Bank Transfer</option>
+                  </select>
+                </label>
+              </div>
+
+              <div className="adm-two-col">
+                <label>
+                  <span>Payment Date</span>
+                  <input
+                    type="date"
+                    value={partialForm.paidAt}
+                    onChange={(e) => setPartialForm((f) => ({ ...f, paidAt: e.target.value }))}
+                  />
+                </label>
+                <label>
+                  <span>Notes (Optional)</span>
+                  <input
+                    value={partialForm.notes}
+                    onChange={(e) => setPartialForm((f) => ({ ...f, notes: e.target.value }))}
+                    placeholder="e.g. Paid half fee now"
+                  />
+                </label>
+              </div>
+
+              {partialErr && <div className="adm-error-banner">{partialErr}</div>}
+
+              <div className="adm-modal-actions">
+                <button type="button" className="adm-btn-light" onClick={() => setPartialModalOpen(false)}>Cancel</button>
+                <button type="submit" className="adm-btn-gold" disabled={partialBusy}>
+                  {partialBusy ? 'Deducting...' : 'Deduct & Save Payment'}
+                </button>
               </div>
             </form>
           </div>

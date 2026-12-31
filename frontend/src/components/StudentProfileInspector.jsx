@@ -38,6 +38,7 @@ export default function StudentProfileInspector({
   onAddStudent,
   onEditProfile,
   onMarkReceived,
+  onDeductPartial,
   onBranchSelect,
   onGenerateProgressCard,
   onEditStudent,
@@ -335,9 +336,21 @@ export default function StudentProfileInspector({
               <span className="spi-badge-ico">₹</span>
               <h4>Fee Payment History</h4>
               {data.fees?.totalPending > 0 && (
-                <span className="spi-pending-chip">
-                  ₹{data.fees.totalPending.toLocaleString('en-IN')} Due
-                </span>
+                <>
+                  <span className="spi-pending-chip">
+                    ₹{data.fees.totalPending.toLocaleString('en-IN')} Due
+                  </span>
+                  {onDeductPartial && (
+                    <button
+                      type="button"
+                      className="adm-btn-gold sm"
+                      style={{ marginLeft: 'auto' }}
+                      onClick={() => onDeductPartial(profile.id)}
+                    >
+                      Deduct Partial
+                    </button>
+                  )}
+                </>
               )}
             </div>
 
