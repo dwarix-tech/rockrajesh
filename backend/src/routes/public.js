@@ -2,6 +2,14 @@ import { Router } from 'express';
 
 export function createHealthRouter(pool) {
   const router = Router();
+  router.get('/ping', (_req, res) => {
+    res.json({
+      ok: true,
+      service: 'rock-rajesh-academy-api',
+      ts: Date.now(),
+    });
+  });
+
   router.get('/health', async (_req, res, next) => {
     try {
       const result = await pool.query('SELECT COUNT(*)::int AS count FROM branches WHERE is_active = TRUE');

@@ -1,4 +1,6 @@
+import { useEffect } from 'react';
 import { Routes, Route } from 'react-router-dom';
+import { startBackendKeepAlive } from './api/client.js';
 import Layout from './components/Layout.jsx';
 import Home from './pages/Home.jsx';
 import About from './pages/About.jsx';
@@ -20,6 +22,8 @@ import Contact from './pages/Contact.jsx';
 import NotFound from './pages/NotFound.jsx';
 
 export default function App() {
+  useEffect(() => startBackendKeepAlive(), []);
+
   return (
     <Routes>
       <Route path="admin" element={<AdminDashboard />} />

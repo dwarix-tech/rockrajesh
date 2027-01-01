@@ -57,6 +57,16 @@ export function createApp(options = {}) {
   app.use(cookieParser());
   app.use(express.json({ limit: '1mb' }));
 
+  app.get('/', (_req, res) => {
+    res.json({
+      ok: true,
+      service: 'rock-rajesh-academy-api',
+      status: 'running',
+      health: '/api/health',
+      ping: '/api/ping',
+    });
+  });
+
   app.use('/api', createHealthRouter(pool));
   app.use('/api', createPublicRouter(pool));
   app.use('/api', createProgressCardRouter(pool));

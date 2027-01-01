@@ -88,6 +88,17 @@ test('Phase 1: migrations, branches seed, concurrency-safe IDs, multi-identifier
     await pool.end().catch(() => {});
   });
 
+  // 0. Root and lightweight DB-free keep-alive ping
+  const rootRes = await fetch(`${baseUrl}/`);
+  assert.equal(rootRes.status, 200);
+  const rootBody = await rootRes.json();
+  assert.equal(rootBody.ok, true);
+
+  const pingRes = await fetch(`${baseUrl}/api/ping`);
+  assert.equal(pingRes.status, 200);
+  const pingBody = await pingRes.json();
+  assert.equal(pingBody.ok, true);
+
   // 1. Branches seeded properly
   const branchesRes = await fetch(`${baseUrl}/api/branches`);
   assert.equal(branchesRes.status, 200);
