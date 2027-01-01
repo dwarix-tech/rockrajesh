@@ -464,7 +464,7 @@ export default function Dashboard() {
                     </div>
                     <span>
                       {feeSummary.plan
-                        ? `Cycle Day: ${feeSummary.plan.cycleDay} · Monthly: ₹${feeSummary.plan.netMonthly}`
+                        ? `Original Fee: ₹${feeSummary.plan.monthlyAmount.toLocaleString('en-IN')} · Fee After Concession: ₹${feeSummary.plan.netMonthly.toLocaleString('en-IN')} (Cycle Day: ${feeSummary.plan.cycleDay})`
                         : 'Fee plan configured upon approval'}
                     </span>
                     <button type="button" className="stu-link-btn" onClick={() => navTo('fees')}>
@@ -627,6 +627,45 @@ export default function Dashboard() {
               <div className="stu-card-head">
                 <div className="stu-card-title"><Icon name="award" size={16} /><span>Color-Coded Fee Ledger &amp; Receipts</span></div>
               </div>
+              {feeSummary.plan && (
+                <div
+                  style={{
+                    display: 'flex',
+                    flexWrap: 'wrap',
+                    gap: '10px 20px',
+                    padding: '10px 14px',
+                    marginBottom: 14,
+                    borderRadius: 10,
+                    background: '#f8fafc',
+                    border: '1px solid #e2e8f0',
+                    fontSize: '0.86rem',
+                    color: '#334155',
+                  }}
+                >
+                  <div>
+                    <span>Original Monthly Fee: </span>
+                    <strong>₹{feeSummary.plan.monthlyAmount.toLocaleString('en-IN')}</strong>
+                  </div>
+                  {feeSummary.plan.siblingConcession > 0 && (
+                    <div>
+                      <span>Concession: </span>
+                      <strong style={{ color: '#15803d' }}>
+                        -₹{feeSummary.plan.siblingConcession.toLocaleString('en-IN')}
+                      </strong>
+                    </div>
+                  )}
+                  <div>
+                    <span>Fee After Concession: </span>
+                    <strong style={{ color: '#0f172a' }}>
+                      ₹{feeSummary.plan.netMonthly.toLocaleString('en-IN')}
+                    </strong>
+                  </div>
+                  <div>
+                    <span>Billing Cycle: </span>
+                    <strong>Day {feeSummary.plan.cycleDay}</strong>
+                  </div>
+                </div>
+              )}
               <div className="stu-table-wrap" style={{ marginBottom: 20 }}>
                 <table className="stu-table rra-mob-cards">
                   <thead><tr><th>Period / Label</th><th>Cycle Date</th><th>Bucket</th><th>Amount</th><th>Status</th></tr></thead>

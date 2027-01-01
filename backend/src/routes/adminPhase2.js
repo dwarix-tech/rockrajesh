@@ -910,6 +910,17 @@ export function createAdminPhase2Router(pool, upload = null, photoService = null
                WHERE student_user_id = $6`,
               [branch.id, nextMonthly, nextConcession, nextCycle, feeNotes, studentId]
             );
+            const nextNetMonthly = Math.max(0, nextMonthly - nextConcession);
+            await client.query(
+              `UPDATE fee_invoices
+               SET amount_due = $1, updated_at = NOW()
+               WHERE student_user_id = $2
+                 AND bucket = 'monthly'
+                 AND status = 'pending'
+                 AND amount_paid = 0
+                 AND notes = 'Monthly cycle fee'`,
+              [nextNetMonthly, studentId]
+            );
           } else if (feeMonthlyRaw !== undefined && String(feeMonthlyRaw).trim() !== '') {
             await createOrUpdateFeePlanAndAdvance(client, {
               studentUserId: studentId,
