@@ -248,6 +248,8 @@ export default function AdminDashboard({ initialTab = 'dashboard' }) {
   const [paymentErr, setPaymentErr] = useState('');
   const [paymentBusy, setPaymentBusy] = useState(false);
   const [syncingCycles, setSyncingCycles] = useState(false);
+  const [feeSearch, setFeeSearch] = useState('');
+  const [feeBranchFilter, setFeeBranchFilter] = useState('');
   const [directPayModalOpen, setDirectPayModalOpen] = useState(false);
   const [directPayErr, setDirectPayErr] = useState('');
   const [directPayBusy, setDirectPayBusy] = useState(false);
@@ -609,12 +611,18 @@ export default function AdminDashboard({ initialTab = 'dashboard' }) {
       if (directForm.joining_date) payload.append('joining_date', directForm.joining_date);
       payload.append('courses', (directForm.courses || []).join(','));
       if (directForm.custom_monthly_fee !== '') payload.append('custom_monthly_fee', directForm.custom_monthly_fee);
-      const actualFee = Number(directForm.custom_monthly_fee || 0);
+      const selectedBranchObjForFee = (dashboard?.branches || []).find(
+        (b) => String(b.id) === String(directForm.branch_id || selectedBranchId || '')
+      );
+      const branchDefaultFee =
+        selectedBranchObjForFee?.base_code === 1000 || selectedBranchObjForFee?.base_code === 2000 ? 1500 : 1200;
+      const actualFee =
+        directForm.custom_monthly_fee !== '' ? Number(directForm.custom_monthly_fee) : branchDefaultFee;
       const afterFee =
         directForm.fee_after_concession !== undefined && directForm.fee_after_concession !== ''
           ? Number(directForm.fee_after_concession)
           : actualFee;
-      const computedConcession = actualFee > 0 ? Math.max(0, actualFee - afterFee) : Number(directForm.sibling_concession || 0);
+      const computedConcession = Math.max(0, actualFee - afterFee);
       payload.append('sibling_concession', String(computedConcession));
       const hasAdv = directForm.advance_paid === 'yes' && Number(directForm.advance_amount) > 0;
       payload.append('initial_advance_paid', hasAdv ? 'true' : 'false');
@@ -711,6 +719,10 @@ export default function AdminDashboard({ initialTab = 'dashboard' }) {
       joining_date: toDateVal(p.joiningDate),
       courses: enrollments.filter((e) => e.status !== 'dropped').map((e) => e.courseName),
       monthly_amount: feePlan?.monthlyAmount != null ? String(feePlan.monthlyAmount) : '',
+      fee_after_concession:
+        feePlan?.monthlyAmount != null
+          ? String(Math.max(0, Number(feePlan.monthlyAmount) - Number(feePlan.siblingConcession || 0)))
+          : '',
       sibling_concession: feePlan?.siblingConcession != null ? String(feePlan.siblingConcession) : '0',
       cycle_day: feePlan?.cycleDay != null ? String(feePlan.cycleDay) : '1',
       concession_notes: feePlan?.concessionNotes || '',
@@ -738,6 +750,10 @@ export default function AdminDashboard({ initialTab = 'dashboard' }) {
                 joining_date: toDateVal(fp.joiningDate),
                 courses: (full.enrollments || []).filter((e) => e.status !== 'dropped').map((e) => e.courseName),
                 monthly_amount: plan?.monthlyAmount != null ? String(plan.monthlyAmount) : prev.monthly_amount,
+                fee_after_concession:
+                  plan?.monthlyAmount != null
+                    ? String(Math.max(0, Number(plan.monthlyAmount) - Number(plan.siblingConcession || 0)))
+                    : prev.fee_after_concession,
                 sibling_concession: plan?.siblingConcession != null ? String(plan.siblingConcession) : prev.sibling_concession,
                 cycle_day: plan?.cycleDay != null ? String(plan.cycleDay) : prev.cycle_day,
                 concession_notes: plan?.concessionNotes || '',
@@ -801,7 +817,17 @@ export default function AdminDashboard({ initialTab = 'dashboard' }) {
     }
     setEditStudentBusy(true);
     try {
-      const payload = { ...editStudentForm, newAwards: pendingAwards };
+      const actualMonthly = Number(editStudentForm.monthly_amount || 0);
+      const afterConcession =
+        editStudentForm.fee_after_concession !== undefined && editStudentForm.fee_after_concession !== ''
+          ? Number(editStudentForm.fee_after_concession)
+          : actualMonthly;
+      const computedConcession = actualMonthly > 0 ? Math.max(0, actualMonthly - afterConcession) : 0;
+      const payload = {
+        ...editStudentForm,
+        sibling_concession: String(computedConcession),
+        newAwards: pendingAwards,
+      };
       delete payload.existingAwards;
       if (!payload.password) delete payload.password;
       await apiFetch(`/api/admin/students/${editStudentForm.id}`, {
@@ -1389,15 +1415,41 @@ export default function AdminDashboard({ initialTab = 'dashboard' }) {
     return list.slice(0, 25);
   }, [awardCandidateList, awardRecipientSearch]);
 
+  const matchesFeeFilters = useCallback(
+    (item) => {
+      if (!matchesSearch(item)) return false;
+      if (feeBranchFilter) {
+        const branchObj = (dashboard?.branches || []).find((b) => String(b.id) === String(feeBranchFilter));
+        const itemBranchId = item.branchId ?? item.branch_id;
+        const matchesId = itemBranchId != null && String(itemBranchId) === String(feeBranchFilter);
+        const matchesName =
+          branchObj && String(item.branchName || '').trim().toLowerCase() === String(branchObj.name || '').trim().toLowerCase();
+        if (!matchesId && !matchesName) return false;
+      }
+      const q = feeSearch.trim().toLowerCase();
+      if (q) {
+        const hay = `${item.fullName || ''} ${item.academyId || ''} ${item.mobileNumber || ''} ${item.periodLabel || ''} ${item.branchName || ''} ${item.receiptNumber || ''}`.toLowerCase();
+        if (!hay.includes(q)) return false;
+      }
+      return true;
+    },
+    [matchesSearch, feeBranchFilter, feeSearch, dashboard]
+  );
+
   const filteredInvoices = useMemo(() => {
-    const all = (feeData?.invoices || []).filter(matchesSearch);
+    const all = (feeData?.invoices || []).filter(matchesFeeFilters);
     if (feeFilter === 'advance') return all.filter((i) => i.status === 'advance');
     if (feeFilter === 'paid') return all.filter((i) => i.status === 'paid');
     if (feeFilter === 'partial') return all.filter((i) => i.status === 'partial');
     if (feeFilter === 'pending') return all.filter((i) => i.status === 'pending' || i.status === 'partial');
     if (feeFilter === 'extra') return all.filter((i) => i.bucket === 'uniform' || i.bucket === 'extra');
     return all;
-  }, [feeData, feeFilter, matchesSearch]);
+  }, [feeData, feeFilter, matchesFeeFilters]);
+
+  const filteredFeePayments = useMemo(
+    () => (feeData?.payments || []).filter(matchesFeeFilters),
+    [feeData, matchesFeeFilters]
+  );
 
   const exportAttendanceCsv = () => {
     if (attSubTab === 'masters') {
@@ -1886,7 +1938,28 @@ export default function AdminDashboard({ initialTab = 'dashboard' }) {
                     <h2>{activeTableTitle}</h2>
                     <div style={{ display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap' }}>
                       {activeTab === 'students' && (
-                        <div className="adm-filter-pills" role="group" aria-label="Quick category filter">
+                        <>
+                          {isSuperAdmin && (
+                            <select
+                              aria-label="Filter students by branch"
+                              value={selectedBranchId}
+                              onChange={(e) => setSelectedBranchId(e.target.value)}
+                              style={{
+                                border: '1px solid #cbd5e1',
+                                borderRadius: 8,
+                                padding: '6px 10px',
+                                fontSize: '0.82rem',
+                                background: '#fff',
+                                color: '#0f172a',
+                              }}
+                            >
+                              <option value="">All Branches</option>
+                              {(dashboard?.branches || []).map((b) => (
+                                <option key={b.id} value={String(b.id)}>{b.name}</option>
+                              ))}
+                            </select>
+                          )}
+                          <div className="adm-filter-pills" role="group" aria-label="Quick category filter">
                           {[
                             { label: 'All', q: '' },
                             { label: 'Dance', q: 'dancer' },
@@ -1913,6 +1986,7 @@ export default function AdminDashboard({ initialTab = 'dashboard' }) {
                             );
                           })}
                         </div>
+                        </>
                       )}
                       {activeTab === 'masters' && isSuperAdmin && (
                         <button
@@ -2197,6 +2271,68 @@ export default function AdminDashboard({ initialTab = 'dashboard' }) {
                     </button>
                   </div>
 
+                  <div
+                    style={{
+                      display: 'flex',
+                      gap: 10,
+                      flexWrap: 'wrap',
+                      alignItems: 'center',
+                      marginBottom: 14,
+                    }}
+                  >
+                    <div style={{ flex: '1 1 240px', position: 'relative', display: 'flex', alignItems: 'center' }}>
+                      <input
+                        type="search"
+                        value={feeSearch}
+                        onChange={(e) => setFeeSearch(e.target.value)}
+                        placeholder="Search student by name, Academy ID, mobile, or month..."
+                        aria-label="Search student in fee payments"
+                        style={{
+                          width: '100%',
+                          border: '1px solid #cbd5e1',
+                          borderRadius: 8,
+                          padding: '8px 12px',
+                          fontSize: '0.85rem',
+                          background: '#fff',
+                          color: '#0f172a',
+                        }}
+                      />
+                    </div>
+                    {isSuperAdmin && (
+                      <select
+                        aria-label="Filter fee payments by branch"
+                        value={feeBranchFilter}
+                        onChange={(e) => setFeeBranchFilter(e.target.value)}
+                        style={{
+                          border: '1px solid #cbd5e1',
+                          borderRadius: 8,
+                          padding: '8px 12px',
+                          fontSize: '0.85rem',
+                          background: '#fff',
+                          color: '#0f172a',
+                        }}
+                      >
+                        <option value="">All Branches</option>
+                        {(dashboard?.branches || []).map((b) => (
+                          <option key={b.id} value={String(b.id)}>{b.name}</option>
+                        ))}
+                      </select>
+                    )}
+                    {(feeSearch || feeBranchFilter) && (
+                      <button
+                        type="button"
+                        className="adm-btn-light sm"
+                        onClick={() => {
+                          setFeeSearch('');
+                          setFeeBranchFilter('');
+                        }}
+                      >
+                        Clear Filter
+                      </button>
+                    )}
+                    <span className="adm-count-chip">{filteredInvoices.length} shown</span>
+                  </div>
+
                   <div className="adm-table-wrap">
                     <table className="adm-table rra-mob-cards">
                       <thead>
@@ -2291,10 +2427,10 @@ export default function AdminDashboard({ initialTab = 'dashboard' }) {
                         <tr><th>Receipt No.</th><th>Student</th><th>Month / Fee</th><th>Amount Paid</th><th>Mode</th><th>Notes</th><th>Paid On</th></tr>
                       </thead>
                       <tbody>
-                        {(feeData?.payments || []).length === 0 ? (
+                        {filteredFeePayments.length === 0 ? (
                           <tr><td colSpan={7} style={{ textAlign: 'center', color: '#64748b' }}>No offline payments recorded yet.</td></tr>
                         ) : (
-                          (feeData?.payments || []).filter(matchesSearch).map((p) => (
+                          filteredFeePayments.map((p) => (
                             <tr key={p.id}>
                               <td><code className="adm-id-code">{p.receiptNumber}</code></td>
                               <td><strong>{p.fullName}</strong> <small>({p.academyId})</small></td>
@@ -3943,8 +4079,34 @@ export default function AdminDashboard({ initialTab = 'dashboard' }) {
               </div>
 
               <div className="adm-two-col">
-                <label><span>Monthly Fee (₹)</span><input type="number" min={0} value={editStudentForm.monthly_amount} onChange={(e) => setEditStudentForm((f) => ({ ...f, monthly_amount: e.target.value }))} /></label>
-                <label><span>Sibling Concession (₹)</span><input type="number" min={0} value={editStudentForm.sibling_concession} onChange={(e) => setEditStudentForm((f) => ({ ...f, sibling_concession: e.target.value }))} /></label>
+                <label>
+                  <span>Actual Monthly Fee (₹)</span>
+                  <input
+                    type="number"
+                    min={0}
+                    value={editStudentForm.monthly_amount}
+                    onChange={(e) => {
+                      const val = e.target.value;
+                      setEditStudentForm((f) => ({
+                        ...f,
+                        monthly_amount: val,
+                        fee_after_concession:
+                          f.fee_after_concession === '' || f.fee_after_concession === f.monthly_amount
+                            ? val
+                            : f.fee_after_concession,
+                      }));
+                    }}
+                  />
+                </label>
+                <label>
+                  <span>Fee After Concession (₹)</span>
+                  <input
+                    type="number"
+                    min={0}
+                    value={editStudentForm.fee_after_concession ?? ''}
+                    onChange={(e) => setEditStudentForm((f) => ({ ...f, fee_after_concession: e.target.value }))}
+                  />
+                </label>
               </div>
 
               <div className="adm-two-col">
