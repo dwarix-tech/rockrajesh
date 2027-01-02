@@ -6980,11 +6980,30 @@ textarea {
 }
 
 .stu-id-body {
+  position: relative;
+  overflow: hidden;
   padding: 18px;
   display: flex;
   align-items: center;
   gap: 18px;
   flex-wrap: wrap;
+}
+
+.stu-id-bg-watermark {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  object-position: center;
+  opacity: 0.14;
+  pointer-events: none;
+  z-index: 0;
+}
+
+.stu-id-body > *:not(.stu-id-bg-watermark) {
+  position: relative;
+  z-index: 1;
 }
 
 .stu-id-photo {

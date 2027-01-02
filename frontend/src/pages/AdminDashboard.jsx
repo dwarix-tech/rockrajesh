@@ -2128,7 +2128,6 @@ export default function AdminDashboard({ initialTab = 'dashboard' }) {
                             <th>Course / Specialization</th>
                             <th>Branch</th>
                             <th>Joining / Applied</th>
-                            <th>Academy ID</th>
                             <th>Status</th>
                             <th>Actions</th>
                           </tr>
@@ -2145,7 +2144,8 @@ export default function AdminDashboard({ initialTab = 'dashboard' }) {
                                   )}
                                   <div>
                                     <strong>{row.fullName}</strong>
-                                    <small>{row.mobileNumber}</small>
+                                    <small style={{ display: 'block' }}>{row.mobileNumber}</small>
+                                    <code className="adm-id-code" style={{ display: 'inline-block', marginTop: 3 }}>{row.academyId}</code>
                                   </div>
                                 </div>
                               </td>
@@ -2170,7 +2170,6 @@ export default function AdminDashboard({ initialTab = 'dashboard' }) {
                                 </div>
                               </td>
                               <td data-label="Joined / Applied">{formatDate(row.joiningDate || row.createdAt)}</td>
-                              <td data-label="Academy ID"><code className="adm-id-code">{row.academyId}</code></td>
                               <td data-label="Status">
                                 <span className={`adm-status st-${row.status}`}>
                                   {row.status === 'pending_approval' ? 'Pending Approval' : row.status === 'active' ? 'Active' : 'Inactive'}

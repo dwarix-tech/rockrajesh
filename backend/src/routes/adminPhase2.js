@@ -34,6 +34,7 @@ import {
   syncStudentToMatchingBatches,
 } from '../utils/disciplines.js';
 import { normalizeCompetitionStats } from '../utils/competitionStats.js';
+import { computeGrade } from './progressCard.js';
 
 function resolveScopedBranchId(req) {
   if (req.user.role === 'super_admin') {
@@ -372,6 +373,7 @@ export function createAdminPhase2Router(pool, upload = null, photoService = null
           uniformCompliance,
           deductions: Number(latestEvalRaw.deductions || 0),
           overallScore,
+          grade: computeGrade(overallScore),
           notes: latestEvalRaw.notes,
           evaluatorName: latestEvalRaw.evaluator_name,
           evaluatedAt: latestEvalRaw.evaluated_at,

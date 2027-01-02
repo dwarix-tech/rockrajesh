@@ -13,7 +13,8 @@ import { usePageTitle } from '../hooks.js';
 import Icon from '../components/Icon.jsx';
 import PasswordInput from '../components/PasswordInput.jsx';
 import ProgressCardModal from '../components/ProgressCardModal.jsx';
-import { summarizeAwards } from '../utils/awardsSummary.js';
+import { computeGrade, summarizeAwards } from '../utils/awardsSummary.js';
+import natarajaBg from '../../images/hero/nataraja-stage-bg.jpg';
 
 const STATUS_LABELS = {
   pending_approval: 'Pending Approval',
@@ -797,10 +798,22 @@ export default function Dashboard() {
                 <div className="stu-empty-phase"><p>Your instructor has not recorded a Progress Card rating yet.</p></div>
               ) : (
                 <div style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
-                  {evaluations.map((ev) => (
+                  {evaluations.map((ev) => {
+                    const avg =
+                      (Number(ev.stagePresence || 0) +
+                        Number(ev.discipline || 0) +
+                        Number(ev.expressions || 0) +
+                        Number(ev.confidence || 0) +
+                        Number(ev.uniformCompliance || 0)) *
+                      2;
+                    const overallScore = Math.max(0, Math.min(100, Math.round(avg - Number(ev.deductions || 0))));
+                    const grade = computeGrade(overallScore);
+                    return (
                     <div className="stu-eval-card" key={ev.id}>
                       <div className="stu-card-head" style={{ marginBottom: 8 }}>
-                        <strong>Evaluated by {ev.evaluatorName || 'Academy Master'}</strong>
+                        <strong>
+                          Evaluated by {ev.evaluatorName || 'Academy Master'} · {overallScore}% (Grade: {grade})
+                        </strong>
                         <small>{formatDate(ev.evaluatedAt)}</small>
                       </div>
                       <div className="stu-eval-scores">
@@ -813,7 +826,8 @@ export default function Dashboard() {
                       </div>
                       {ev.notes && <p style={{ margin: '8px 0 0', fontSize: '0.83rem', color: '#334155' }}>{ev.notes}</p>}
                     </div>
-                  ))}
+                    );
+                  })}
                 </div>
               )}
             </div>
@@ -834,6 +848,7 @@ export default function Dashboard() {
                   </div>
                 </div>
                 <div className="stu-id-body">
+                  <img src={natarajaBg} alt="" aria-hidden="true" className="stu-id-bg-watermark" />
                   {user.photoUrl ? (
                     <img src={user.photoUrl} alt={user.fullName} className="stu-id-photo" />
                   ) : (

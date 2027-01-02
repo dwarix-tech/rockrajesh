@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import QRCode from 'qrcode';
 import Icon from './Icon.jsx';
-import { summarizeAwards } from '../utils/awardsSummary.js';
+import { computeGrade, summarizeAwards } from '../utils/awardsSummary.js';
 
 function formatInspectorDate(iso) {
   if (!iso) return '—';
@@ -304,7 +304,11 @@ export default function StudentProfileInspector({
             <div className="spi-card spi-progress-card">
               <div className="spi-prog-head">
                 <span><Icon name="star" size={15} /> Progress</span>
-                <strong>{latestEval ? `${latestEval.overallScore}%` : 'Pending'}</strong>
+                <strong>
+                  {latestEval
+                    ? `${latestEval.overallScore}% (Grade: ${latestEval.grade || computeGrade(latestEval.overallScore)})`
+                    : 'Pending'}
+                </strong>
               </div>
               <div className="spi-prog-track">
                 <div
@@ -582,7 +586,11 @@ export default function StudentProfileInspector({
               <div className="spi-fstat-ico"><Icon name="check" size={18} /></div>
               <div>
                 <small>Overall Progress</small>
-                <strong>{latestEval ? `${latestEval.overallScore}%` : '—'}</strong>
+                <strong>
+                  {latestEval
+                    ? `${latestEval.overallScore}% (${latestEval.grade || computeGrade(latestEval.overallScore)})`
+                    : '—'}
+                </strong>
               </div>
             </div>
           </div>

@@ -13,6 +13,7 @@ import { COURSE_OPTIONS } from '../data/specializations.js';
 import { usePageTitle } from '../hooks.js';
 import Icon from '../components/Icon.jsx';
 import PasswordInput from '../components/PasswordInput.jsx';
+import natarajaBg from '../../images/hero/nataraja-stage-bg.jpg';
 
 function toLocalDateString(date = new Date()) {
   try {
@@ -1315,6 +1316,7 @@ export default function MasterDashboard() {
                     </div>
                   </div>
                   <div className="stu-id-body">
+                    <img src={natarajaBg} alt="" aria-hidden="true" className="stu-id-bg-watermark" />
                     {master.photoUrl ? (
                       <img src={master.photoUrl} alt={master.fullName} className="stu-id-photo" />
                     ) : (

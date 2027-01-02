@@ -1,3 +1,13 @@
+export function computeGrade(score) {
+  if (score === null || score === undefined || Number.isNaN(Number(score))) return null;
+  const n = Number(score);
+  if (n >= 95) return 'A++';
+  if (n >= 90) return 'A+';
+  if (n >= 85) return 'A';
+  if (n >= 80) return 'B+';
+  return 'B';
+}
+
 export const COMPETITION_LEVELS = [
   'National Level Competition',
   'State Level Competition',

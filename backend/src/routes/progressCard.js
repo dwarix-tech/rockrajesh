@@ -15,13 +15,13 @@ function computeAge(dobValue) {
   return age >= 0 ? age : null;
 }
 
-function computeGrade(score) {
+export function computeGrade(score) {
   if (score === null || score === undefined) return null;
+  if (score >= 95) return 'A++';
   if (score >= 90) return 'A+';
-  if (score >= 80) return 'A';
-  if (score >= 70) return 'B+';
-  if (score >= 60) return 'B';
-  return 'C';
+  if (score >= 85) return 'A';
+  if (score >= 80) return 'B+';
+  return 'B';
 }
 
 function buildAcademicYearLabel(date = new Date()) {
