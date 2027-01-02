@@ -160,7 +160,8 @@ export default function ProgressCardModal({
   const attendance = card?.attendance || { totalSessions: 0, attendedCount: 0, presentCount: 0, absentCount: 0, excusedCount: 0, ratePct: 0 };
   const performance = card?.performance || { overallScore: null, grade: null, skills: [], latestEvaluation: null };
   const awards = card?.awards || [];
-  const awardsSummary = card?.awardsSummary || { totalCount: 0, giftsCount: 0 };
+  const competitionStats = (card?.competitionStats || []).filter((c) => c.participated || c.participations > 0 || c.won > 0);
+  const awardsSummary = card?.awardsSummary || { totalCount: 0, giftsCount: 0, totalParticipations: 0, totalWon: 0 };
   const signOffs = card?.signOffs || { instructorName: 'Academy Instructor', founderName: 'Sri Rock Rajesh' };
 
   const statusMeta =
@@ -399,6 +400,9 @@ export default function ProgressCardModal({
                       <strong>
                         {awardsSummary.totalCount} Award{awardsSummary.totalCount === 1 ? '' : 's'}
                         {awardsSummary.giftsCount > 0 ? ` • ${awardsSummary.giftsCount} Gift${awardsSummary.giftsCount === 1 ? '' : 's'}` : ''}
+                        {(awardsSummary.totalParticipations > 0 || awardsSummary.totalWon > 0)
+                          ? ` • ${awardsSummary.totalWon || 0}/${awardsSummary.totalParticipations || 0} Comp. Won`
+                          : ''}
                       </strong>
                       <span>Official Academy Recognition</span>
                     </div>
@@ -490,6 +494,30 @@ export default function ProgressCardModal({
               {/* Awards & Honors */}
               <section className="rra-pc-awards-box">
                 <div className="rra-pc-awards-pill">AWARDS &amp; HONORS RECEIVED</div>
+                {competitionStats.length > 0 && (
+                  <div
+                    style={{
+                      marginBottom: 10,
+                      padding: '8px 12px',
+                      borderRadius: 8,
+                      background: '#fffbeb',
+                      border: '1px solid #fde68a',
+                      fontSize: '0.82rem',
+                      color: '#451a03',
+                    }}
+                  >
+                    <div style={{ fontWeight: 700, marginBottom: 4 }}>
+                      Competitions — Total Participations: {awardsSummary.totalParticipations || 0} / Total Won: {awardsSummary.totalWon || 0}
+                    </div>
+                    <div style={{ display: 'flex', flexWrap: 'wrap', gap: '4px 14px' }}>
+                      {competitionStats.map((c) => (
+                        <span key={c.level}>
+                          <strong>{c.level.replace(' Competition', '')}:</strong> {c.won} Won / {c.participations} Participated
+                        </span>
+                      ))}
+                    </div>
+                  </div>
+                )}
                 {awards.length > 0 ? (
                   <ul className="rra-pc-awards-list">
                     {awards.map((award) => {
@@ -508,9 +536,9 @@ export default function ProgressCardModal({
                       );
                     })}
                   </ul>
-                ) : (
+                ) : competitionStats.length === 0 ? (
                   <p className="rra-pc-empty-awards">No awards or stage honors recorded yet.</p>
-                )}
+                ) : null}
               </section>
 
               {/* Instructor Feedback */}

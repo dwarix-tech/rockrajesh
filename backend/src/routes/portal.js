@@ -12,6 +12,7 @@ import {
   serializeUser,
   mapUniqueError,
 } from '../utils/users.js';
+import { normalizeCompetitionStats } from '../utils/competitionStats.js';
 
 export function createPortalRouter(pool, upload = null, photoService = null) {
   const router = Router();
@@ -45,7 +46,7 @@ export function createPortalRouter(pool, upload = null, photoService = null) {
         return res.status(404).json({ error: 'Student profile not found' });
       }
 
-      const [enrollRes, batchRes, attRes, planRes, invRes, payRes, evalRes, awardRes] = await Promise.all([
+      const [enrollRes, batchRes, attRes, planRes, invRes, payRes, evalRes, awardRes, compStatsRes] = await Promise.all([
         pool.query(
           `SELECT se.*, u.full_name AS master_name
            FROM student_enrollments se
@@ -106,6 +107,12 @@ export function createPortalRouter(pool, upload = null, photoService = null) {
           `SELECT * FROM student_awards
            WHERE student_user_id = $1
            ORDER BY award_date DESC NULLS LAST, id DESC`,
+          [targetUserId]
+        ),
+        pool.query(
+          `SELECT level, participated, participations, won
+           FROM student_competition_stats
+           WHERE student_user_id = $1`,
           [targetUserId]
         ),
       ]);
@@ -259,6 +266,7 @@ export function createPortalRouter(pool, upload = null, photoService = null) {
           awardDate: a.award_date,
           notes: a.notes,
         })),
+        competitionStats: normalizeCompetitionStats(compStatsRes.rows),
       });
     } catch (err) {
       return next(err);

@@ -104,7 +104,8 @@ export default function StudentProfileInspector({
   const latestEval = data.evaluations?.latest || null;
   const invoices = data.fees?.invoices || [];
   const awards = data.awards || [];
-  const awardStats = summarizeAwards(awards);
+  const competitionStats = (data.competitionStats || []).filter((c) => c.participated || c.participations > 0 || c.won > 0);
+  const awardStats = summarizeAwards(awards, data.competitionStats || []);
   const awardsSummary = data.awardsSummary || { totalCount: awardStats.totalCount, giftsCount: awardStats.giftsCount };
 
   const statusMeta =
@@ -459,29 +460,54 @@ export default function StudentProfileInspector({
               </div>
             </div>
             <div className="spi-awards-body">
-              {awards.length === 0 ? (
-                <div className="spi-empty-panel" style={{ flex: 1 }}>
-                  No awards, medals, shawls, or gifts recorded yet.
-                </div>
-              ) : (
-                <ul className="spi-awards-list">
-                  {awards.map((a) => (
-                    <li key={a.id}>
-                      <span className="spi-award-ico">{awardIcon(a.category)}</span>
-                      <div className="spi-award-text">
-                        <strong>{a.title}</strong>
-                        {(a.eventName || a.notes) && (
-                          <small>
-                            {a.eventName ? ` – ${a.eventName}` : ''}
-                            {a.notes ? ` (${a.notes})` : ''}
-                          </small>
-                        )}
-                      </div>
-                      <span className="spi-award-date">{formatInspectorDate(a.awardDate)}</span>
-                    </li>
-                  ))}
-                </ul>
-              )}
+              <div style={{ flex: 1, minWidth: 0 }}>
+                {competitionStats.length > 0 && (
+                  <div
+                    style={{
+                      marginBottom: 10,
+                      padding: '8px 10px',
+                      borderRadius: 8,
+                      background: '#f8fafc',
+                      border: '1px solid #e2e8f0',
+                      fontSize: '0.8rem',
+                    }}
+                  >
+                    <div style={{ fontWeight: 700, color: '#0f172a', marginBottom: 4 }}>
+                      Competition Levels ({awardStats.levelWon} Won / {awardStats.levelParticipations} Participations)
+                    </div>
+                    <div style={{ display: 'flex', flexWrap: 'wrap', gap: '4px 12px', color: '#334155' }}>
+                      {competitionStats.map((c) => (
+                        <span key={c.level}>
+                          <strong>{c.level.replace(' Competition', '')}:</strong> {c.won}/{c.participations}
+                        </span>
+                      ))}
+                    </div>
+                  </div>
+                )}
+                {awards.length === 0 && competitionStats.length === 0 ? (
+                  <div className="spi-empty-panel" style={{ flex: 1 }}>
+                    No awards, medals, shawls, or gifts recorded yet.
+                  </div>
+                ) : awards.length > 0 ? (
+                  <ul className="spi-awards-list">
+                    {awards.map((a) => (
+                      <li key={a.id}>
+                        <span className="spi-award-ico">{awardIcon(a.category)}</span>
+                        <div className="spi-award-text">
+                          <strong>{a.title}</strong>
+                          {(a.eventName || a.notes) && (
+                            <small>
+                              {a.eventName ? ` – ${a.eventName}` : ''}
+                              {a.notes ? ` (${a.notes})` : ''}
+                            </small>
+                          )}
+                        </div>
+                        <span className="spi-award-date">{formatInspectorDate(a.awardDate)}</span>
+                      </li>
+                    ))}
+                  </ul>
+                ) : null}
+              </div>
               <div className="spi-trophy-emblem" aria-hidden="true">
                 <svg viewBox="0 0 80 96" width="68" height="82">
                   <defs>

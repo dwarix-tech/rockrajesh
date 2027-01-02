@@ -16,6 +16,7 @@ import ProgressCardModal from '../components/ProgressCardModal.jsx';
 import StudentProfileInspector from '../components/StudentProfileInspector.jsx';
 import CoursePickerGrid from '../components/CoursePickerGrid.jsx';
 import { matchesAdminSearch } from '../utils/searchFilter.js';
+import { defaultCompetitionStats } from '../utils/awardsSummary.js';
 
 const emptyAdminForm = {
   role: 'branch_admin',
@@ -250,6 +251,7 @@ export default function AdminDashboard({ initialTab = 'dashboard' }) {
   const [syncingCycles, setSyncingCycles] = useState(false);
   const [feeSearch, setFeeSearch] = useState('');
   const [feeBranchFilter, setFeeBranchFilter] = useState('');
+  const [feeMonth, setFeeMonth] = useState('');
   const [directPayModalOpen, setDirectPayModalOpen] = useState(false);
   const [directPayErr, setDirectPayErr] = useState('');
   const [directPayBusy, setDirectPayBusy] = useState(false);
@@ -727,6 +729,10 @@ export default function AdminDashboard({ initialTab = 'dashboard' }) {
       cycle_day: feePlan?.cycleDay != null ? String(feePlan.cycleDay) : '1',
       concession_notes: feePlan?.concessionNotes || '',
       existingAwards: isInspectorPayload ? rowOrInspectorData.awards || [] : [],
+      competitionStats: defaultCompetitionStats(
+        isInspectorPayload ? rowOrInspectorData.competitionStats || [] : []
+      ),
+      compChecklistOpen: false,
       newAwards: [],
       password: '',
     });
@@ -758,6 +764,7 @@ export default function AdminDashboard({ initialTab = 'dashboard' }) {
                 cycle_day: plan?.cycleDay != null ? String(plan.cycleDay) : prev.cycle_day,
                 concession_notes: plan?.concessionNotes || '',
                 existingAwards: full.awards || [],
+                competitionStats: defaultCompetitionStats(full.competitionStats || []),
               }
             : prev
         );
@@ -826,9 +833,12 @@ export default function AdminDashboard({ initialTab = 'dashboard' }) {
       const payload = {
         ...editStudentForm,
         sibling_concession: String(computedConcession),
+        competition_stats: editStudentForm.competitionStats || [],
         newAwards: pendingAwards,
       };
       delete payload.existingAwards;
+      delete payload.competitionStats;
+      delete payload.compChecklistOpen;
       if (!payload.password) delete payload.password;
       await apiFetch(`/api/admin/students/${editStudentForm.id}`, {
         method: 'PUT',
@@ -1416,7 +1426,7 @@ export default function AdminDashboard({ initialTab = 'dashboard' }) {
   }, [awardCandidateList, awardRecipientSearch]);
 
   const matchesFeeFilters = useCallback(
-    (item) => {
+    (item, { ignoreMonth = false } = {}) => {
       if (!matchesSearch(item)) return false;
       if (feeBranchFilter) {
         const branchObj = (dashboard?.branches || []).find((b) => String(b.id) === String(feeBranchFilter));
@@ -1426,6 +1436,10 @@ export default function AdminDashboard({ initialTab = 'dashboard' }) {
           branchObj && String(item.branchName || '').trim().toLowerCase() === String(branchObj.name || '').trim().toLowerCase();
         if (!matchesId && !matchesName) return false;
       }
+      if (!ignoreMonth && feeMonth) {
+        const itemMonth = String(item.billingCycleDate || item.paidAt || '').slice(0, 7);
+        if (itemMonth !== feeMonth) return false;
+      }
       const q = feeSearch.trim().toLowerCase();
       if (q) {
         const hay = `${item.fullName || ''} ${item.academyId || ''} ${item.mobileNumber || ''} ${item.periodLabel || ''} ${item.branchName || ''} ${item.receiptNumber || ''}`.toLowerCase();
@@ -1433,13 +1447,86 @@ export default function AdminDashboard({ initialTab = 'dashboard' }) {
       }
       return true;
     },
-    [matchesSearch, feeBranchFilter, feeSearch, dashboard]
+    [matchesSearch, feeBranchFilter, feeMonth, feeSearch, dashboard]
   );
 
+  const availableFeeMonths = useMemo(() => {
+    const map = new Map();
+    const nowKey = new Date().toISOString().slice(0, 7);
+    const formatMonthKey = (ym) => {
+      const [y, m] = ym.split('-').map(Number);
+      if (!y || !m) return ym;
+      return new Date(Date.UTC(y, m - 1, 1)).toLocaleDateString('en-US', { month: 'short', year: 'numeric', timeZone: 'UTC' });
+    };
+    map.set(nowKey, formatMonthKey(nowKey));
+    for (const inv of feeData?.invoices || []) {
+      const ym = String(inv.billingCycleDate || '').slice(0, 7);
+      if (/^\d{4}-\d{2}$/.test(ym) && !map.has(ym)) {
+        map.set(ym, formatMonthKey(ym));
+      }
+    }
+    return Array.from(map.entries())
+      .sort((a, b) => b[0].localeCompare(a[0]))
+      .map(([key, label]) => ({ key, label }));
+  }, [feeData]);
+
+  const feeBoxStats = useMemo(() => {
+    const currentMonthKey = new Date().toISOString().slice(0, 7);
+    const activeMonthKey = feeMonth || currentMonthKey;
+    const activeMonthLabel =
+      availableFeeMonths.find((m) => m.key === activeMonthKey)?.label || activeMonthKey;
+
+    const scopedInvoices = (feeData?.invoices || []).filter((i) => matchesFeeFilters(i, { ignoreMonth: true }));
+
+    let totalPendingAmt = 0;
+    let totalPendingCount = 0;
+    let monthPendingAmt = 0;
+    let monthPendingCount = 0;
+    let monthReceivedAmt = 0;
+    let monthReceivedCount = 0;
+
+    for (const inv of scopedInvoices) {
+      const invMonth = String(inv.billingCycleDate || '').slice(0, 7);
+      const due = Number(inv.amountDue || 0);
+      const paid = Number(inv.amountPaid || 0);
+
+      if (inv.status === 'pending' || inv.status === 'partial') {
+        const rem = Math.max(0, due - paid);
+        totalPendingAmt += rem;
+        totalPendingCount += 1;
+        if (invMonth === activeMonthKey) {
+          monthPendingAmt += rem;
+          monthPendingCount += 1;
+        }
+      }
+
+      if (invMonth === activeMonthKey) {
+        if (inv.status === 'paid' || inv.status === 'advance') {
+          monthReceivedAmt += paid || due;
+          monthReceivedCount += 1;
+        } else if (inv.status === 'partial' && paid > 0) {
+          monthReceivedAmt += paid;
+          monthReceivedCount += 1;
+        }
+      }
+    }
+
+    return {
+      activeMonthKey,
+      activeMonthLabel,
+      monthPendingAmt,
+      monthPendingCount,
+      totalPendingAmt,
+      totalPendingCount,
+      monthReceivedAmt,
+      monthReceivedCount,
+    };
+  }, [feeData, feeMonth, availableFeeMonths, matchesFeeFilters]);
+
   const filteredInvoices = useMemo(() => {
-    const all = (feeData?.invoices || []).filter(matchesFeeFilters);
+    const all = (feeData?.invoices || []).filter((i) => matchesFeeFilters(i));
     if (feeFilter === 'advance') return all.filter((i) => i.status === 'advance');
-    if (feeFilter === 'paid') return all.filter((i) => i.status === 'paid');
+    if (feeFilter === 'paid') return all.filter((i) => i.status === 'paid' || i.status === 'advance');
     if (feeFilter === 'partial') return all.filter((i) => i.status === 'partial');
     if (feeFilter === 'pending') return all.filter((i) => i.status === 'pending' || i.status === 'partial');
     if (feeFilter === 'extra') return all.filter((i) => i.bucket === 'uniform' || i.bucket === 'extra');
@@ -1447,7 +1534,7 @@ export default function AdminDashboard({ initialTab = 'dashboard' }) {
   }, [feeData, feeFilter, matchesFeeFilters]);
 
   const filteredFeePayments = useMemo(
-    () => (feeData?.payments || []).filter(matchesFeeFilters),
+    () => (feeData?.payments || []).filter((p) => matchesFeeFilters(p)),
     [feeData, matchesFeeFilters]
   );
 
@@ -2236,38 +2323,51 @@ export default function AdminDashboard({ initialTab = 'dashboard' }) {
                     </div>
                   </div>
 
-                  <div className="adm-fee-buckets four">
+                  <div className="adm-fee-buckets">
                     <button
                       type="button"
-                      className={`adm-bucket blue ${feeFilter === 'advance' ? 'on' : ''}`}
-                      onClick={() => setFeeFilter(feeFilter === 'advance' ? 'all' : 'advance')}
+                      className={`adm-bucket red ${feeFilter === 'pending' && feeMonth === feeBoxStats.activeMonthKey ? 'on' : ''}`}
+                      onClick={() => {
+                        if (feeFilter === 'pending' && feeMonth === feeBoxStats.activeMonthKey) {
+                          setFeeFilter('all');
+                        } else {
+                          setFeeMonth(feeBoxStats.activeMonthKey);
+                          setFeeFilter('pending');
+                        }
+                      }}
                     >
-                      <span>Blue · Advance Paid</span>
-                      <strong>₹{(fSum.advanceTotal || 0).toLocaleString('en-IN')} ({fSum.advanceCount || 0})</strong>
+                      <span>{feeBoxStats.activeMonthLabel} Pending</span>
+                      <strong>₹{feeBoxStats.monthPendingAmt.toLocaleString('en-IN')} ({feeBoxStats.monthPendingCount})</strong>
                     </button>
                     <button
                       type="button"
-                      className={`adm-bucket green ${feeFilter === 'paid' ? 'on' : ''}`}
-                      onClick={() => setFeeFilter(feeFilter === 'paid' ? 'all' : 'paid')}
+                      className={`adm-bucket red ${feeFilter === 'pending' && !feeMonth ? 'on' : ''}`}
+                      onClick={() => {
+                        if (feeFilter === 'pending' && !feeMonth) {
+                          setFeeFilter('all');
+                        } else {
+                          setFeeMonth('');
+                          setFeeFilter('pending');
+                        }
+                      }}
                     >
-                      <span>Green · Full Paid</span>
-                      <strong>₹{(fSum.paidTotal || 0).toLocaleString('en-IN')} ({fSum.paidCount || 0})</strong>
+                      <span>Total Pending Amount</span>
+                      <strong>₹{feeBoxStats.totalPendingAmt.toLocaleString('en-IN')} ({feeBoxStats.totalPendingCount})</strong>
                     </button>
                     <button
                       type="button"
-                      className={`adm-bucket amber ${feeFilter === 'partial' ? 'on' : ''}`}
-                      onClick={() => setFeeFilter(feeFilter === 'partial' ? 'all' : 'partial')}
+                      className={`adm-bucket green ${feeFilter === 'paid' && feeMonth === feeBoxStats.activeMonthKey ? 'on' : ''}`}
+                      onClick={() => {
+                        if (feeFilter === 'paid' && feeMonth === feeBoxStats.activeMonthKey) {
+                          setFeeFilter('all');
+                        } else {
+                          setFeeMonth(feeBoxStats.activeMonthKey);
+                          setFeeFilter('paid');
+                        }
+                      }}
                     >
-                      <span>Amber · Half / Partial Paid</span>
-                      <strong>₹{(fSum.partialTotal || 0).toLocaleString('en-IN')} ({fSum.partialCount || 0})</strong>
-                    </button>
-                    <button
-                      type="button"
-                      className={`adm-bucket red ${feeFilter === 'pending' ? 'on' : ''}`}
-                      onClick={() => setFeeFilter(feeFilter === 'pending' ? 'all' : 'pending')}
-                    >
-                      <span>Red · Unpaid &amp; Balance Due</span>
-                      <strong>₹{(fSum.pendingTotal || 0).toLocaleString('en-IN')} ({fSum.pendingCount || 0})</strong>
+                      <span>{feeBoxStats.activeMonthLabel} Money Received</span>
+                      <strong>₹{feeBoxStats.monthReceivedAmt.toLocaleString('en-IN')} ({feeBoxStats.monthReceivedCount})</strong>
                     </button>
                   </div>
 
@@ -2298,6 +2398,24 @@ export default function AdminDashboard({ initialTab = 'dashboard' }) {
                         }}
                       />
                     </div>
+                    <select
+                      aria-label="Filter fee payments by month"
+                      value={feeMonth}
+                      onChange={(e) => setFeeMonth(e.target.value)}
+                      style={{
+                        border: '1px solid #cbd5e1',
+                        borderRadius: 8,
+                        padding: '8px 12px',
+                        fontSize: '0.85rem',
+                        background: '#fff',
+                        color: '#0f172a',
+                      }}
+                    >
+                      <option value="">All Months</option>
+                      {availableFeeMonths.map((m) => (
+                        <option key={m.key} value={m.key}>{m.label}</option>
+                      ))}
+                    </select>
                     {isSuperAdmin && (
                       <select
                         aria-label="Filter fee payments by branch"
@@ -2318,13 +2436,15 @@ export default function AdminDashboard({ initialTab = 'dashboard' }) {
                         ))}
                       </select>
                     )}
-                    {(feeSearch || feeBranchFilter) && (
+                    {(feeSearch || feeBranchFilter || feeMonth || feeFilter !== 'all') && (
                       <button
                         type="button"
                         className="adm-btn-light sm"
                         onClick={() => {
                           setFeeSearch('');
                           setFeeBranchFilter('');
+                          setFeeMonth('');
+                          setFeeFilter('all');
                         }}
                       >
                         Clear Filter
@@ -4121,6 +4241,172 @@ export default function AdminDashboard({ initialTab = 'dashboard' }) {
                     + Add Award
                   </button>
                 </div>
+
+                {/* Competition Level Checklist Dropdown */}
+                {(() => {
+                  const stats = editStudentForm.competitionStats || defaultCompetitionStats();
+                  const totalPart = stats.reduce((s, r) => s + Number(r.participations || 0), 0);
+                  const totalWon = stats.reduce((s, r) => s + Number(r.won || 0), 0);
+                  const updateStat = (idx, patch) => {
+                    setEditStudentForm((prev) => {
+                      if (!prev) return prev;
+                      const next = (prev.competitionStats || defaultCompetitionStats()).map((item, i) =>
+                        i === idx ? { ...item, ...patch } : item
+                      );
+                      return { ...prev, competitionStats: next };
+                    });
+                  };
+                  return (
+                    <div
+                      style={{
+                        border: '1px solid #cbd5e1',
+                        borderRadius: 8,
+                        background: '#f8fafc',
+                        marginBottom: 10,
+                        overflow: 'hidden',
+                      }}
+                    >
+                      <button
+                        type="button"
+                        onClick={() =>
+                          setEditStudentForm((prev) =>
+                            prev ? { ...prev, compChecklistOpen: !prev.compChecklistOpen } : prev
+                          )
+                        }
+                        style={{
+                          width: '100%',
+                          display: 'flex',
+                          justifyContent: 'space-between',
+                          alignItems: 'center',
+                          padding: '9px 12px',
+                          background: '#fff',
+                          border: 'none',
+                          borderBottom: editStudentForm.compChecklistOpen ? '1px solid #e2e8f0' : 'none',
+                          cursor: 'pointer',
+                          fontSize: '0.84rem',
+                          fontWeight: 600,
+                          color: '#0f172a',
+                          textAlign: 'left',
+                        }}
+                      >
+                        <span>
+                          Competition Level Checklist (Total Participations: {totalPart} / Total Won: {totalWon})
+                        </span>
+                        <span style={{ fontSize: '0.78rem', color: '#475569' }}>
+                          {editStudentForm.compChecklistOpen ? '▲ Hide' : '▼ Select'}
+                        </span>
+                      </button>
+
+                      {editStudentForm.compChecklistOpen && (
+                        <div style={{ padding: '10px 12px', display: 'flex', flexDirection: 'column', gap: 8 }}>
+                          <div
+                            style={{
+                              display: 'grid',
+                              gridTemplateColumns: '1fr 82px 82px',
+                              gap: 8,
+                              fontSize: '0.74rem',
+                              fontWeight: 700,
+                              color: '#64748b',
+                              paddingBottom: 4,
+                              borderBottom: '1px solid #e2e8f0',
+                            }}
+                          >
+                            <span>Competition Level (Tick = Participated)</span>
+                            <span style={{ textAlign: 'center' }}>Won</span>
+                            <span style={{ textAlign: 'center' }}>Participations</span>
+                          </div>
+                          {stats.map((row, idx) => (
+                            <div
+                              key={row.level}
+                              style={{
+                                display: 'grid',
+                                gridTemplateColumns: '1fr 82px 82px',
+                                gap: 8,
+                                alignItems: 'center',
+                              }}
+                            >
+                              <label
+                                style={{
+                                  display: 'flex',
+                                  flexDirection: 'row',
+                                  alignItems: 'center',
+                                  gap: 8,
+                                  cursor: 'pointer',
+                                  fontSize: '0.83rem',
+                                  color: '#1e293b',
+                                  margin: 0,
+                                }}
+                              >
+                                <input
+                                  type="checkbox"
+                                  checked={Boolean(row.participated)}
+                                  style={{ width: 16, height: 16, margin: 0 }}
+                                  onChange={(e) => {
+                                    const checked = e.target.checked;
+                                    updateStat(idx, {
+                                      participated: checked,
+                                      participations: checked ? Math.max(1, Number(row.participations || 0)) : 0,
+                                      won: checked ? Number(row.won || 0) : 0,
+                                    });
+                                  }}
+                                />
+                                <span>{row.level}</span>
+                              </label>
+                              <input
+                                type="number"
+                                min={0}
+                                value={row.won}
+                                aria-label={`${row.level} Won`}
+                                style={{ textAlign: 'center', padding: '5px 6px' }}
+                                onChange={(e) => {
+                                  const w = Math.max(0, Math.round(Number(e.target.value || 0)));
+                                  const p = Math.max(Number(row.participations || 0), w);
+                                  updateStat(idx, {
+                                    won: w,
+                                    participations: p,
+                                    participated: p > 0 || w > 0,
+                                  });
+                                }}
+                              />
+                              <input
+                                type="number"
+                                min={0}
+                                value={row.participations}
+                                aria-label={`${row.level} Participations`}
+                                style={{ textAlign: 'center', padding: '5px 6px' }}
+                                onChange={(e) => {
+                                  const p = Math.max(0, Math.round(Number(e.target.value || 0)));
+                                  const w = Math.min(Number(row.won || 0), p);
+                                  updateStat(idx, {
+                                    participations: p,
+                                    won: w,
+                                    participated: p > 0,
+                                  });
+                                }}
+                              />
+                            </div>
+                          ))}
+                          <div
+                            style={{
+                              display: 'flex',
+                              justifyContent: 'space-between',
+                              alignItems: 'center',
+                              paddingTop: 8,
+                              marginTop: 2,
+                              borderTop: '1px solid #cbd5e1',
+                              fontSize: '0.84rem',
+                              fontWeight: 700,
+                              color: '#0f172a',
+                            }}
+                          >
+                            <span>Total Participations / Total Won</span>
+                            <span>{totalPart} Participations / {totalWon} Won</span>
+                          </div>
+                        </div>
+                      )}
+                    </div>
+                  );
+                })()}
 
                 {(editStudentForm.existingAwards || []).length > 0 && (
                   <ul className="adm-existing-awards">

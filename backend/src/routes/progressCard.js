@@ -1,5 +1,6 @@
 import express from 'express';
 import { requireAuth, requireRole } from '../middleware/auth.js';
+import { summarizeCompetitionStats } from '../utils/competitionStats.js';
 
 function computeAge(dobValue) {
   if (!dobValue) return null;
@@ -140,7 +141,7 @@ export async function buildStudentProgressCard(pool, actorUser, studentId, { inc
     throw err;
   }
 
-  const [enrollmentsRes, batchesRes, attendanceRes, evaluationsRes, awardsRes] = await Promise.all([
+  const [enrollmentsRes, batchesRes, attendanceRes, evaluationsRes, awardsRes, compStatsRes] = await Promise.all([
     pool.query(
       `SELECT se.id, se.course_name, se.status, se.enrolled_at, se.branch_id,
               b.name AS branch_name, se.master_user_id, mu.full_name AS master_name
@@ -182,6 +183,12 @@ export async function buildStudentProgressCard(pool, actorUser, studentId, { inc
        FROM student_awards
        WHERE student_user_id = $1
        ORDER BY award_date DESC NULLS LAST, id DESC`,
+      [numericStudentId],
+    ),
+    pool.query(
+      `SELECT level, participated, participations, won
+       FROM student_competition_stats
+       WHERE student_user_id = $1`,
       [numericStudentId],
     ),
   ]);
@@ -276,6 +283,7 @@ export async function buildStudentProgressCard(pool, actorUser, studentId, { inc
     notes: a.notes,
   }));
   const giftsCount = awards.filter((a) => a.category === 'shawl' || a.category === 'memento').length;
+  const compSummary = summarizeCompetitionStats(compStatsRes.rows);
 
   // Determine primary instructor name for the card signature
   const primaryMasterName =
@@ -423,9 +431,12 @@ export async function buildStudentProgressCard(pool, actorUser, studentId, { inc
       })),
     },
     awards,
+    competitionStats: compSummary.levels,
     awardsSummary: {
       totalCount: awards.length,
       giftsCount,
+      totalParticipations: compSummary.totalParticipations,
+      totalWon: compSummary.totalWon,
     },
     signOffs: {
       instructorName: primaryMasterName,

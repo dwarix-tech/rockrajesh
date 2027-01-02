@@ -1490,4 +1490,39 @@ test('Phase 1: migrations, branches seed, concurrency-safe IDs, multi-identifier
   assert.equal(deductBody.totalDeducted, 600);
   assert.ok(deductBody.payments.length >= 1);
   assert.equal(deductBody.updatedInvoices[0].status, 'partial');
+
+  // Competition Level Checklist update via Edit Student -> reflected in Profile, Portal & Progress Card
+  const compUpdateRes = await fetch(`${baseUrl}/api/admin/students/${regStuBody.user.id}`, {
+    method: 'PUT',
+    headers: { 'Content-Type': 'application/json', Cookie: adminCookie },
+    body: JSON.stringify({
+      competition_stats: [
+        { level: 'National Level Competition', participated: true, participations: 2, won: 1 },
+        { level: 'State Level Competition', participated: true, participations: 3, won: 2 },
+        { level: 'District Level Competition', participated: false, participations: 0, won: 0 },
+        { level: 'Local Level Competition', participated: false, participations: 0, won: 0 },
+        { level: 'School Level Competition', participated: true, participations: 1, won: 1 },
+      ],
+    }),
+  });
+  assert.equal(compUpdateRes.status, 200);
+  const compUpdateBody = await compUpdateRes.json();
+  assert.equal(compUpdateBody.competitionStats.length, 5);
+  assert.equal(compUpdateBody.competitionStats[0].participations, 2);
+  assert.equal(compUpdateBody.competitionStats[0].won, 1);
+
+  const portalCompRes = await fetch(`${baseUrl}/api/portal/dashboard`, {
+    headers: { Cookie: studentCookie },
+  });
+  assert.equal(portalCompRes.status, 200);
+  const portalCompBody = await portalCompRes.json();
+  assert.equal(portalCompBody.competitionStats.length, 5);
+
+  const pcCompRes = await fetch(`${baseUrl}/api/students/${regStuBody.user.id}/progress-card`, {
+    headers: { Cookie: adminCookie },
+  });
+  assert.equal(pcCompRes.status, 200);
+  const pcCompBody = await pcCompRes.json();
+  assert.equal(pcCompBody.awardsSummary.totalParticipations, 6);
+  assert.equal(pcCompBody.awardsSummary.totalWon, 4);
 });

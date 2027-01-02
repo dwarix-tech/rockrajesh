@@ -33,6 +33,7 @@ import {
   syncBatchWithEnrolledStudents,
   syncStudentToMatchingBatches,
 } from '../utils/disciplines.js';
+import { normalizeCompetitionStats } from '../utils/competitionStats.js';
 
 function resolveScopedBranchId(req) {
   if (req.user.role === 'super_admin') {
@@ -275,7 +276,7 @@ export function createAdminPhase2Router(pool, upload = null, photoService = null
         return res.status(403).json({ error: 'Access restricted to students in your assigned branch' });
       }
 
-      const [enRes, batchRes, attRes, evalRes, planRes, invRes, payRes, awardRes] = await Promise.all([
+      const [enRes, batchRes, attRes, evalRes, planRes, invRes, payRes, awardRes, compStatsRes] = await Promise.all([
         pool.query(
           `SELECT se.id, se.course_name, se.status, se.enrolled_at, se.branch_id,
                   b.name AS branch_name, se.master_user_id, mu.full_name AS master_name
@@ -331,6 +332,12 @@ export function createAdminPhase2Router(pool, upload = null, photoService = null
            FROM student_awards
            WHERE student_user_id = $1
            ORDER BY award_date DESC NULLS LAST, id DESC`,
+          [studentId]
+        ),
+        pool.query(
+          `SELECT level, participated, participations, won
+           FROM student_competition_stats
+           WHERE student_user_id = $1`,
           [studentId]
         ),
       ]);
@@ -470,6 +477,7 @@ export function createAdminPhase2Router(pool, upload = null, photoService = null
             .reduce((sum, i) => sum + Math.max(0, i.amountDue - i.amountPaid), 0),
         },
         awards,
+        competitionStats: normalizeCompetitionStats(compStatsRes.rows),
         awardsSummary: {
           totalCount: awards.length,
           giftsCount,
@@ -951,13 +959,38 @@ export function createAdminPhase2Router(pool, upload = null, photoService = null
           );
         }
 
-        const awardsRes = await client.query(
-          `SELECT id, title, category, event_name, award_date, notes, created_at
-           FROM student_awards
-           WHERE student_user_id = $1
-           ORDER BY award_date DESC NULLS LAST, id DESC`,
-          [studentId]
-        );
+        const rawCompStats = body.competition_stats ?? body.competitionStats;
+        if (Array.isArray(rawCompStats)) {
+          const normalizedStats = normalizeCompetitionStats(rawCompStats);
+          for (const item of normalizedStats) {
+            await client.query(
+              `INSERT INTO student_competition_stats (student_user_id, level, participated, participations, won, updated_at)
+               VALUES ($1, $2, $3, $4, $5, NOW())
+               ON CONFLICT (student_user_id, level)
+               DO UPDATE SET participated = EXCLUDED.participated,
+                             participations = EXCLUDED.participations,
+                             won = EXCLUDED.won,
+                             updated_at = NOW()`,
+              [studentId, item.level, item.participated, item.participations, item.won]
+            );
+          }
+        }
+
+        const [awardsRes, compStatsRes] = await Promise.all([
+          client.query(
+            `SELECT id, title, category, event_name, award_date, notes, created_at
+             FROM student_awards
+             WHERE student_user_id = $1
+             ORDER BY award_date DESC NULLS LAST, id DESC`,
+            [studentId]
+          ),
+          client.query(
+            `SELECT level, participated, participations, won
+             FROM student_competition_stats
+             WHERE student_user_id = $1`,
+            [studentId]
+          ),
+        ]);
 
         return {
           user: serializeUser(userRow),
@@ -970,6 +1003,7 @@ export function createAdminPhase2Router(pool, upload = null, photoService = null
             awardDate: a.award_date,
             notes: a.notes,
           })),
+          competitionStats: normalizeCompetitionStats(compStatsRes.rows),
         };
       });
 

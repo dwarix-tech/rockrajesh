@@ -286,7 +286,8 @@ export default function Dashboard() {
   const payments = portalData?.payments || [];
   const evaluations = portalData?.evaluations || [];
   const awards = portalData?.awards || [];
-  const awardStats = summarizeAwards(awards);
+  const competitionStats = (portalData?.competitionStats || []).filter((c) => c.participated || c.participations > 0 || c.won > 0);
+  const awardStats = summarizeAwards(awards, portalData?.competitionStats || []);
 
   const profile = user.profile || {};
   const joinedDate = formatDate(student.joiningDate || profile.joining_date || user.createdAt);
@@ -747,7 +748,30 @@ export default function Dashboard() {
                 <div className="rra-award-stat gifts"><span>Gifts &amp; Shawls</span><strong>{awardStats.giftsCount}</strong></div>
                 <div className="rra-award-stat certs"><span>Certificates</span><strong>{awardStats.certificatesCount}</strong></div>
               </div>
-              {awards.length === 0 ? (
+              {competitionStats.length > 0 && (
+                <div
+                  style={{
+                    marginBottom: 14,
+                    padding: '10px 14px',
+                    borderRadius: 10,
+                    background: '#f8fafc',
+                    border: '1px solid #e2e8f0',
+                    fontSize: '0.85rem',
+                  }}
+                >
+                  <div style={{ fontWeight: 700, color: '#0f172a', marginBottom: 6 }}>
+                    Competition Participation Record — Total Participations: {awardStats.levelParticipations} / Total Won: {awardStats.levelWon}
+                  </div>
+                  <div style={{ display: 'flex', flexWrap: 'wrap', gap: '6px 16px', color: '#334155' }}>
+                    {competitionStats.map((c) => (
+                      <span key={c.level}>
+                        <strong>{c.level}:</strong> {c.won} Won / {c.participations} Participated
+                      </span>
+                    ))}
+                  </div>
+                </div>
+              )}
+              {awards.length === 0 && competitionStats.length === 0 ? (
                 <div className="stu-empty-phase"><p>No awards or certificates logged yet for {user.academyId}.</p></div>
               ) : (
                 <div className="stu-award-cards">
