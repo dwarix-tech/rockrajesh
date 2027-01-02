@@ -111,9 +111,12 @@ export function createAdminRouter(pool, upload = null, photoService = null) {
 
       const enParams = [];
       const enWhere = scopedBranchId ? (enParams.push(scopedBranchId), `WHERE branch_id = $1`) : '';
+      const activeEnWhere = scopedBranchId
+        ? `WHERE branch_id = $1 AND status = 'active'`
+        : `WHERE status = 'active'`;
       const awardWhere = scopedBranchId ? `WHERE u.branch_id = $1` : '';
       const [enRes, invRes, choreoRes, stuAwardsRes, masterAwardsRes] = await Promise.all([
-        pool.query(`SELECT student_user_id, course_name, status FROM student_enrollments ${enWhere} ORDER BY id ASC`, enParams),
+        pool.query(`SELECT student_user_id, course_name, status FROM student_enrollments ${activeEnWhere} ORDER BY id ASC`, enParams),
         pool.query(
           `SELECT status, amount_due, amount_paid FROM fee_invoices ${enWhere}`,
           enParams

@@ -13,6 +13,7 @@ import {
   mapUniqueError,
 } from '../utils/users.js';
 import { normalizeCompetitionStats } from '../utils/competitionStats.js';
+import { buildCourseScopedAttendance } from '../utils/attendance.js';
 
 export function createPortalRouter(pool, upload = null, photoService = null) {
   const router = Router();
@@ -118,11 +119,8 @@ export function createPortalRouter(pool, upload = null, photoService = null) {
       ]);
 
       const marks = attRes.rows;
-      const attendedCount = marks.filter((m) => m.status === 'present').length;
-      const excusedCount = marks.filter((m) => m.status === 'excused').length;
-      const absentCount = marks.filter((m) => m.status === 'absent').length;
-      const totalSessions = marks.length;
-      const ratePct = totalSessions > 0 ? Math.round((attendedCount / totalSessions) * 1000) / 10 : 0;
+      const attSummary = buildCourseScopedAttendance(enrollRes.rows, marks);
+      const activeEnrollments = enrollRes.rows.filter((e) => e.status === 'active');
 
       const invoices = invRes.rows.map((inv) => ({
         id: inv.id,
@@ -186,7 +184,7 @@ export function createPortalRouter(pool, upload = null, photoService = null) {
           address: student.address,
           joiningDate: student.joining_date ?? student.created_at,
         },
-        enrollments: enrollRes.rows.map((e) => ({
+        enrollments: activeEnrollments.map((e) => ({
           id: e.id,
           courseName: e.course_name,
           masterUserId: e.master_user_id,
@@ -204,11 +202,7 @@ export function createPortalRouter(pool, upload = null, photoService = null) {
           masterName: b.master_name,
         })),
         attendance: {
-          attendedCount,
-          absentCount,
-          excusedCount,
-          totalSessions,
-          ratePct,
+          ...attSummary,
           recentMarks: marks.map((m) => ({
             id: m.id,
             attendanceDate: m.attendance_date,
@@ -335,35 +329,32 @@ export function createPortalRouter(pool, upload = null, photoService = null) {
           ? Number(req.query.studentId)
           : Number(req.user.sub);
 
-      const attRes = await pool.query(
-        `SELECT sa.id, sa.attendance_date, sa.status, sa.notes,
-                COALESCE(sa.marked_at, sa.created_at) AS marked_at,
-                bt.name AS batch_name, bt.course_name, b.name AS branch_name,
-                mu.full_name AS marked_by_name
-         FROM student_attendance sa
-         JOIN batches bt ON bt.id = sa.batch_id
-         LEFT JOIN branches b ON b.id = bt.branch_id
-         LEFT JOIN users mu ON mu.id = sa.marked_by
-         WHERE sa.student_user_id = $1
-         ORDER BY sa.attendance_date DESC, sa.id DESC
-         LIMIT 100`,
-        [targetUserId]
-      );
+      const [attRes, enRes] = await Promise.all([
+        pool.query(
+          `SELECT sa.id, sa.attendance_date, sa.status, sa.notes,
+                  COALESCE(sa.marked_at, sa.created_at) AS marked_at,
+                  bt.name AS batch_name, bt.course_name, b.name AS branch_name,
+                  mu.full_name AS marked_by_name
+           FROM student_attendance sa
+           JOIN batches bt ON bt.id = sa.batch_id
+           LEFT JOIN branches b ON b.id = bt.branch_id
+           LEFT JOIN users mu ON mu.id = sa.marked_by
+           WHERE sa.student_user_id = $1
+           ORDER BY sa.attendance_date DESC, sa.id DESC
+           LIMIT 100`,
+          [targetUserId]
+        ),
+        pool.query(
+          `SELECT course_name, status, enrolled_at FROM student_enrollments WHERE student_user_id = $1 ORDER BY id ASC`,
+          [targetUserId]
+        ),
+      ]);
 
       const rows = attRes.rows;
-      const presentCount = rows.filter((r) => r.status === 'present').length;
-      const excusedCount = rows.filter((r) => r.status === 'excused').length;
-      const absentCount = rows.filter((r) => r.status === 'absent').length;
-      const totalSessions = rows.length;
-      const ratePct = totalSessions > 0 ? Math.round((presentCount / totalSessions) * 1000) / 10 : 0;
+      const attSummary = buildCourseScopedAttendance(enRes.rows, rows);
 
       return res.json({
-        attendedCount: presentCount,
-        presentCount,
-        excusedCount,
-        absentCount,
-        totalSessions,
-        ratePct,
+        ...attSummary,
         recentMarks: rows.map((r) => ({
           id: r.id,
           attendanceDate: r.attendance_date,

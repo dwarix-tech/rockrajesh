@@ -433,6 +433,19 @@ export default function ProgressCardModal({
                         </small>
                       </div>
                     ))}
+                    {(attendance.byCourse || [])
+                      .filter((c) => c.status === 'dropped' && c.totalSessions > 0)
+                      .map((pc) => (
+                        <div className="rra-pc-course-pill" key={`prior-${pc.courseName}`} style={{ opacity: 0.82 }}>
+                          <div className="rra-pc-course-top">
+                            <strong>{pc.courseName}</strong>
+                            <span className="rra-pc-course-badge">Previous</span>
+                          </div>
+                          <small>
+                            Attendance: <strong>{pc.ratePct}%</strong> ({pc.presentCount}/{pc.totalSessions} classes)
+                          </small>
+                        </div>
+                      ))}
                   </div>
                 </section>
               )}

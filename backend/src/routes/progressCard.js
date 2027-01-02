@@ -1,6 +1,7 @@
 import express from 'express';
 import { requireAuth, requireRole } from '../middleware/auth.js';
 import { summarizeCompetitionStats } from '../utils/competitionStats.js';
+import { buildCourseScopedAttendance } from '../utils/attendance.js';
 
 function computeAge(dobValue) {
   if (!dobValue) return null;
@@ -193,45 +194,9 @@ export async function buildStudentProgressCard(pool, actorUser, studentId, { inc
     ),
   ]);
 
-  // Attendance aggregation (overall + per course/batch) in JS for portability
-  const byCourseMap = new Map();
-  let presentCount = 0;
-  let absentCount = 0;
-  let excusedCount = 0;
-
-  for (const row of attendanceRes.rows) {
-    const courseName = row.course_name || 'General Batch';
-    if (!byCourseMap.has(courseName)) {
-      byCourseMap.set(courseName, {
-        courseName,
-        totalSessions: 0,
-        presentCount: 0,
-        absentCount: 0,
-        excusedCount: 0,
-      });
-    }
-    const bucket = byCourseMap.get(courseName);
-    bucket.totalSessions += 1;
-    if (row.status === 'present') {
-      presentCount += 1;
-      bucket.presentCount += 1;
-    } else if (row.status === 'absent') {
-      absentCount += 1;
-      bucket.absentCount += 1;
-    } else if (row.status === 'excused') {
-      excusedCount += 1;
-      bucket.excusedCount += 1;
-    }
-  }
-
-  const totalSessions = attendanceRes.rows.length;
-  const attendedCount = presentCount;
-  const ratePct = totalSessions > 0 ? Math.round(((presentCount + excusedCount) / totalSessions) * 100) : 0;
-
-  const byCourse = Array.from(byCourseMap.values()).map((c) => ({
-    ...c,
-    ratePct: c.totalSessions > 0 ? Math.round(((c.presentCount + c.excusedCount) / c.totalSessions) * 100) : 0,
-  }));
+  const attSummary = buildCourseScopedAttendance(enrollmentsRes.rows, attendanceRes.rows);
+  const { presentCount, absentCount, excusedCount, totalSessions, attendedCount, ratePct, byCourse } = attSummary;
+  const activeEnrollments = enrollmentsRes.rows.filter((e) => e.status === 'active');
 
   const evalScore = (ev) => {
     if (!ev) return null;
@@ -251,9 +216,9 @@ export async function buildStudentProgressCard(pool, actorUser, studentId, { inc
   const overallScore = evalScore(latestEvaluation);
   const grade = computeGrade(overallScore);
 
-  const courseProgress = enrollmentsRes.rows.map((en) => {
+  const courseProgress = activeEnrollments.map((en) => {
     const attMatch = byCourse.find(
-      (c) => String(c.courseName || '').trim().toLowerCase() === String(en.course_name || '').trim().toLowerCase()
+      (c) => c.status === 'active' && String(c.courseName || '').trim().toLowerCase() === String(en.course_name || '').trim().toLowerCase()
     );
     const courseEval = evaluationsRes.rows.find(
       (ev) => ev.course_name && String(ev.course_name).trim().toLowerCase() === String(en.course_name || '').trim().toLowerCase()
@@ -377,7 +342,7 @@ export async function buildStudentProgressCard(pool, actorUser, studentId, { inc
       address: student.address,
       joiningDate: student.joining_date || student.created_at,
     },
-    enrollments: enrollmentsRes.rows.map((e) => ({
+    enrollments: activeEnrollments.map((e) => ({
       id: e.id,
       courseName: e.course_name,
       status: e.status,

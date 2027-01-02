@@ -299,6 +299,15 @@ export default function StudentProfileInspector({
                   </div>
                 </div>
               </div>
+              {(attendance.byCourse || []).length > 0 && (
+                <div style={{ display: 'flex', flexWrap: 'wrap', gap: '4px 10px', marginTop: 8, fontSize: '0.76rem', color: '#334155' }}>
+                  {attendance.byCourse.map((c) => (
+                    <span key={`${c.status}-${c.courseName}`} style={{ background: '#f8fafc', border: '1px solid #e2e8f0', borderRadius: 6, padding: '2px 7px' }}>
+                      <strong>{c.courseName}{c.status === 'dropped' ? ' (Prev)' : ''}:</strong> {c.ratePct}% ({c.presentCount}/{c.totalSessions})
+                    </span>
+                  ))}
+                </div>
+              )}
             </div>
 
             <div className="spi-card spi-progress-card">

@@ -600,6 +600,30 @@ export default function Dashboard() {
                 <div className="stu-card-title"><Icon name="calendar" size={16} /><span>Attendance History ({attendance.ratePct}%)</span></div>
                 <span>{attendance.attendedCount} Attended / {attendance.totalSessions} Sessions</span>
               </div>
+              {(attendance.byCourse || []).length > 0 && (
+                <div style={{ display: 'flex', flexWrap: 'wrap', gap: 10, marginBottom: 14 }}>
+                  {attendance.byCourse.map((c) => (
+                    <div
+                      key={`${c.status}-${c.courseName}`}
+                      style={{
+                        padding: '8px 12px',
+                        borderRadius: 10,
+                        background: c.status === 'dropped' ? '#f8fafc' : '#f0fdf4',
+                        border: `1px solid ${c.status === 'dropped' ? '#e2e8f0' : '#bbf7d0'}`,
+                        fontSize: '0.84rem',
+                      }}
+                    >
+                      <strong>{c.courseName}</strong>
+                      <small style={{ marginLeft: 6, color: c.status === 'dropped' ? '#64748b' : '#15803d', fontWeight: 600 }}>
+                        {c.status === 'dropped' ? 'Previous Course' : 'Active'}
+                      </small>
+                      <div style={{ marginTop: 2, color: '#334155' }}>
+                        {c.ratePct}% ({c.presentCount}/{c.totalSessions} classes)
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              )}
               {attendance.recentMarks.length === 0 ? (
                 <div className="stu-empty-phase"><p>No class attendance marks recorded yet.</p></div>
               ) : (

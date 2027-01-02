@@ -35,6 +35,7 @@ import {
 } from '../utils/disciplines.js';
 import { normalizeCompetitionStats } from '../utils/competitionStats.js';
 import { computeGrade } from './progressCard.js';
+import { buildCourseScopedAttendance } from '../utils/attendance.js';
 
 function resolveScopedBranchId(req) {
   if (req.user.role === 'super_admin') {
@@ -73,16 +74,18 @@ export async function applyStudentEnrollmentSetup(
   const saved = [];
   for (const courseName of courses) {
     const existing = await client.query(
-      `SELECT id FROM student_enrollments WHERE student_user_id = $1 AND course_name = $2 LIMIT 1`,
+      `SELECT id, status, enrolled_at FROM student_enrollments WHERE student_user_id = $1 AND course_name = $2 LIMIT 1`,
       [studentUserId, courseName]
     );
     if (existing.rowCount > 0) {
+      const row = existing.rows[0];
+      const nextEnrollDate = row.status === 'active' && row.enrolled_at ? row.enrolled_at : enrollDate;
       const upd = await client.query(
         `UPDATE student_enrollments
          SET status = 'active', branch_id = $1, enrolled_at = $2
          WHERE id = $3
          RETURNING *`,
-        [branchId, enrollDate, existing.rows[0].id]
+        [branchId, nextEnrollDate, row.id]
       );
       saved.push(upd.rows[0]);
     } else {
@@ -215,7 +218,9 @@ export function createAdminPhase2Router(pool, upload = null, photoService = null
       }
 
       const enParams = [];
-      const enWhere = scopedBranchId ? (enParams.push(scopedBranchId), `WHERE branch_id = $1`) : '';
+      const enWhere = scopedBranchId
+        ? (enParams.push(scopedBranchId), `WHERE branch_id = $1 AND status = 'active'`)
+        : `WHERE status = 'active'`;
       const enRes = await pool.query(
         `SELECT student_user_id, course_name, status FROM student_enrollments ${enWhere} ORDER BY id ASC`,
         enParams
@@ -299,7 +304,11 @@ export function createAdminPhase2Router(pool, upload = null, photoService = null
           [studentId]
         ),
         pool.query(
-          `SELECT status, attendance_date FROM student_attendance WHERE student_user_id = $1 ORDER BY attendance_date DESC`,
+          `SELECT sa.status, sa.attendance_date, bt.course_name
+           FROM student_attendance sa
+           LEFT JOIN batches bt ON bt.id = sa.batch_id
+           WHERE sa.student_user_id = $1
+           ORDER BY sa.attendance_date DESC`,
           [studentId]
         ),
         pool.query(
@@ -343,16 +352,8 @@ export function createAdminPhase2Router(pool, upload = null, photoService = null
         ),
       ]);
 
-      let presentCount = 0;
-      let absentCount = 0;
-      let excusedCount = 0;
-      for (const a of attRes.rows) {
-        if (a.status === 'present') presentCount += 1;
-        else if (a.status === 'absent') absentCount += 1;
-        else if (a.status === 'excused') excusedCount += 1;
-      }
-      const totalSessions = attRes.rows.length;
-      const ratePct = totalSessions > 0 ? Math.round(((presentCount + excusedCount) / totalSessions) * 100) : 0;
+      const attSummary = buildCourseScopedAttendance(enRes.rows, attRes.rows);
+      const activeEnrollments = enRes.rows.filter((e) => e.status === 'active');
 
       const latestEvalRaw = evalRes.rows[0] || null;
       let latestEval = null;
@@ -439,7 +440,7 @@ export function createAdminPhase2Router(pool, upload = null, photoService = null
           joiningDate,
           durationLabel: formatCourseDuration(joiningDate),
         },
-        enrollments: enRes.rows.map((e) => ({
+        enrollments: activeEnrollments.map((e) => ({
           id: e.id,
           courseName: e.course_name,
           status: e.status,
@@ -456,14 +457,7 @@ export function createAdminPhase2Router(pool, upload = null, photoService = null
           endTime: b.end_time,
           masterName: b.master_name,
         })),
-        attendance: {
-          totalSessions,
-          attendedCount: presentCount,
-          presentCount,
-          absentCount,
-          excusedCount,
-          ratePct,
-        },
+        attendance: attSummary,
         evaluations: {
           latest: latestEval,
           historyCount: evalRes.rows.length,
@@ -882,14 +876,32 @@ export function createAdminPhase2Router(pool, upload = null, photoService = null
                WHERE student_user_id = $1 AND NOT (course_name = ANY($2::text[]))`,
               [studentId, courses]
             );
+            // Remove student from batch_students for batches whose course is no longer active
+            const bsRes = await client.query(
+              `SELECT bs.batch_id, bt.course_name
+               FROM batch_students bs
+               JOIN batches bt ON bt.id = bs.batch_id
+               WHERE bs.student_user_id = $1`,
+              [studentId]
+            );
+            for (const bs of bsRes.rows) {
+              const stillActive = courses.some((c) => courseMatchesBatchDiscipline(bs.course_name, c));
+              if (!stillActive) {
+                await client.query(
+                  `DELETE FROM batch_students WHERE batch_id = $1 AND student_user_id = $2`,
+                  [bs.batch_id, studentId]
+                );
+              }
+            }
             enrollments = await applyStudentEnrollmentSetup(client, {
               studentUserId: studentId,
               branchId: branch.id,
               courses,
-              joiningDate: joiningDate || toIsoDate(new Date()),
+              joiningDate: toIsoDate(new Date()),
             });
           } else {
             await client.query(`UPDATE student_enrollments SET status = 'dropped' WHERE student_user_id = $1`, [studentId]);
+            await client.query(`DELETE FROM batch_students WHERE student_user_id = $1`, [studentId]);
           }
         }
 

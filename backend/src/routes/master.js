@@ -26,6 +26,22 @@ function toIstDateString(date = new Date()) {
   }
 }
 
+function parseMasterSpecializations(specStr) {
+  return String(specStr || '')
+    .split(',')
+    .map((s) => s.trim())
+    .filter(Boolean);
+}
+
+function studentMatchesMasterCourse(studentCourses = [], masterSpecs = []) {
+  if (masterSpecs.length === 0) return false;
+  return studentCourses.some((sc) =>
+    masterSpecs.some(
+      (ms) => courseMatchesBatchDiscipline(ms, sc) || courseMatchesBatchDiscipline(sc, ms)
+    )
+  );
+}
+
 export function createMasterRouter(pool, upload = null, photoService = null) {
   const router = Router();
   const optionalPhotoUpload = upload ? upload.single('photo') : (_req, _res, next) => next();
@@ -349,7 +365,7 @@ export function createMasterRouter(pool, upload = null, photoService = null) {
         stuWhere += ` AND u.branch_id = $${stuParams.length}`;
       }
 
-      const [branchesRes, stuRes, enRes, attRes] = await Promise.all([
+      const [branchesRes, stuRes, enRes, attRes, mpRes] = await Promise.all([
         pool.query(`SELECT id, name, base_code FROM branches WHERE is_active = TRUE ORDER BY base_code ASC`),
         pool.query(
           `SELECT u.id, u.academy_id, u.full_name, u.photo_url, u.mobile_number, u.branch_id,
@@ -375,7 +391,13 @@ export function createMasterRouter(pool, upload = null, photoService = null) {
            ORDER BY COALESCE(sa.marked_at, sa.created_at) DESC, sa.id DESC`,
           [attendanceDate]
         ),
+        req.user.role === 'master'
+          ? pool.query(`SELECT specialization FROM master_profiles WHERE user_id = $1 LIMIT 1`, [req.user.sub])
+          : Promise.resolve({ rows: [] }),
       ]);
+
+      const masterSpecStr = mpRes.rows[0]?.specialization || '';
+      const masterSpecs = req.user.role === 'master' ? parseMasterSpecializations(masterSpecStr) : [];
 
       const coursesByStudent = new Map();
       for (const e of enRes.rows) {
@@ -394,6 +416,9 @@ export function createMasterRouter(pool, upload = null, photoService = null) {
       const students = [];
       for (const s of stuRes.rows) {
         const studentCourses = coursesByStudent.get(s.id) || [];
+        if (req.user.role === 'master' && !studentMatchesMasterCourse(studentCourses, masterSpecs)) {
+          continue;
+        }
         if (courseFilter) {
           const hasMatchingCourse = studentCourses.some((c) => courseMatchesBatchDiscipline(courseFilter, c));
           if (!hasMatchingCourse) continue;
@@ -410,6 +435,8 @@ export function createMasterRouter(pool, upload = null, photoService = null) {
           courses: studentCourses,
           enrolledCourse:
             (courseFilter && studentCourses.find((c) => courseMatchesBatchDiscipline(courseFilter, c))) ||
+            (masterSpecs.length > 0 &&
+              studentCourses.find((c) => studentMatchesMasterCourse([c], masterSpecs))) ||
             studentCourses[0] ||
             'General Class',
           status: mark?.status || null,
@@ -421,6 +448,7 @@ export function createMasterRouter(pool, upload = null, photoService = null) {
       return res.json({
         branches: branchesRes.rows,
         attendanceDate,
+        masterSpecialization: req.user.role === 'master' ? masterSpecStr : null,
         students,
       });
     } catch (err) {
@@ -456,7 +484,7 @@ export function createMasterRouter(pool, upload = null, photoService = null) {
 
       const studentIds = normalized.map((e) => e.sid);
       const idInPlaceholders = studentIds.map((_, i) => `$${i + 1}`).join(', ');
-      const [stuRes, enRes, batchRes] = await Promise.all([
+      const [stuRes, enRes, batchRes, mpRes] = await Promise.all([
         pool.query(
           `SELECT u.id, u.branch_id, b.name AS branch_name
            FROM users u
@@ -477,7 +505,13 @@ export function createMasterRouter(pool, upload = null, photoService = null) {
            WHERE is_active = TRUE
            ORDER BY id ASC`
         ),
+        req.user.role === 'master'
+          ? pool.query(`SELECT specialization FROM master_profiles WHERE user_id = $1 LIMIT 1`, [req.user.sub])
+          : Promise.resolve({ rows: [] }),
       ]);
+
+      const masterSpecs =
+        req.user.role === 'master' ? parseMasterSpecializations(mpRes.rows[0]?.specialization) : [];
 
       const stuMap = new Map(stuRes.rows.map((r) => [Number(r.id), r]));
       const enrollMap = new Map();
@@ -486,12 +520,20 @@ export function createMasterRouter(pool, upload = null, photoService = null) {
         enrollMap.get(Number(e.student_user_id)).push(e.course_name);
       }
 
+      const eligibleEntries =
+        req.user.role === 'master'
+          ? normalized.filter((item) => studentMatchesMasterCourse(enrollMap.get(item.sid) || [], masterSpecs))
+          : normalized;
+      if (req.user.role === 'master' && eligibleEntries.length === 0) {
+        return res.status(403).json({ error: 'You can only mark attendance for students enrolled in your course' });
+      }
+
       const saved = await withTransaction(pool, async (client) => {
         const batchCache = new Map();
         const existingBatches = [...batchRes.rows];
         const attendanceRows = [];
 
-        for (const item of normalized) {
+        for (const item of eligibleEntries) {
           const stu = stuMap.get(item.sid);
           if (!stu || !stu.branch_id) continue;
           const stuCourses = enrollMap.get(item.sid) || [];

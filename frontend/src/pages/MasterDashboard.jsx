@@ -973,9 +973,17 @@ export default function MasterDashboard() {
             <div className="mst-card">
               <div className="mst-card-head">
                 <div>
-                  <h2>Student Attendance Maker (All Branches &amp; Courses)</h2>
+                  <h2>
+                    Student Attendance Maker (
+                    {master.role === 'super_admin'
+                      ? 'All Branches & Courses'
+                      : `${master.specialization || 'Your Course'} · All Branches`}
+                    )
+                  </h2>
                   <small className="mst-muted">
-                    Select any branch and course (or All Branches / All Courses) to mark student attendance.
+                    {master.role === 'super_admin'
+                      ? 'Select any branch and course (or All Branches / All Courses) to mark student attendance.'
+                      : `Showing students enrolled in ${master.specialization || 'your course'} across all branches.`}
                   </small>
                 </div>
               </div>
@@ -998,19 +1006,29 @@ export default function MasterDashboard() {
                   </label>
                   <label>
                     <span>Course / Discipline</span>
-                    <select
-                      value={makerCourse}
-                      onChange={(e) => setMakerCourse(e.target.value)}
-                    >
-                      <option value="ALL">All Courses</option>
-                      <option value="Dance">Dance (All Styles)</option>
-                      <option value="Music">Music (All)</option>
-                      <option value="Acting">Acting (All)</option>
-                      <option value="Shotokan Karate">Shotokan Karate</option>
-                      {COURSE_OPTIONS.map((c) => (
-                        <option key={c} value={c}>{c}</option>
-                      ))}
-                    </select>
+                    {master.role === 'super_admin' ? (
+                      <select
+                        value={makerCourse}
+                        onChange={(e) => setMakerCourse(e.target.value)}
+                      >
+                        <option value="ALL">All Courses</option>
+                        <option value="Dance">Dance (All Styles)</option>
+                        <option value="Music">Music (All)</option>
+                        <option value="Acting">Acting (All)</option>
+                        <option value="Shotokan Karate">Shotokan Karate</option>
+                        {COURSE_OPTIONS.map((c) => (
+                          <option key={c} value={c}>{c}</option>
+                        ))}
+                      </select>
+                    ) : (
+                      <input
+                        type="text"
+                        readOnly
+                        value={master.specialization || 'Assigned Course'}
+                        aria-label="Master Course Scope"
+                        style={{ background: '#f8fafc', fontWeight: 600 }}
+                      />
+                    )}
                   </label>
                   <label>
                     <span>Attendance Date</span>
